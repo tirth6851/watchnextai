@@ -1,0 +1,16 @@
+    <title>{{ page.title if page else fallback_title }}</title>
+{% if page %}
+    <meta name="description" content="{{ page.description }}" />
+    <link rel="canonical" href="{{ page.url }}" />
+    <meta property="og:site_name" content="WatchNextAI" />
+    <meta property="og:type" content="{{ page.og_type }}" />
+    <meta property="og:title" content="{{ page.title }}" />
+    <meta property="og:description" content="{{ page.description }}" />
+    <meta property="og:url" content="{{ page.url }}" />
+    {% if page.image %}<meta property="og:image" content="{{ page.image }}" />{% endif %}
+
+    <script type="application/ld+json">{{ page.jsonld|tojson }}</script>
+{% else %}
+    <meta name="description" content="Find what to watch next on WatchNextAI." />
+    <meta name="robots" content="noindex" />
+{% endif %}

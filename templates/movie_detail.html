@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Movie Details • WatchNextAI</title>
+    {% with fallback_title='Movie Details • WatchNextAI' %}{% include '_seo.html' %}{% endwith %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
     <style>
         .detail-actions { display: flex; gap: .75rem; flex-wrap: wrap; }
@@ -71,21 +71,21 @@
     </nav>
 
     <main class="detail">
-        <div id="loading" style="text-align:center;padding:2rem;">Loading movie details…</div>
+        <div id="loading" style="text-align:center;padding:2rem;{% if page %}display:none;{% endif %}">Loading movie details…</div>
         <div id="error" style="display:none;text-align:center;padding:2rem;color:#ef4444;"></div>
 
-        <div id="movieContent" style="display:none;">
+        <div id="movieContent" style="display:{{ 'block' if page else 'none' }};">
             <div class="detail-grid">
                 <div class="detail-poster">
-                    <img id="posterImg" class="poster big" alt="Movie poster" />
+                    <img id="posterImg" class="poster big" {% if page %}src="{{ page.image or url_for('static', filename='images/poster-placeholder.svg') }}" {% endif %}alt="{% if page %}{{ page.name }}{% else %}Movie poster{% endif %}" />
                 </div>
                 <div class="detail-info">
                     <div class="detail-header">
-                        <h1 id="movieTitle" class="detail-title"></h1>
+                        <h1 id="movieTitle" class="detail-title">{{ page.name if page }}</h1>
                         <p id="movieTagline" class="detail-tagline" style="display:none;"></p>
                     </div>
                     <div id="movieStats" class="detail-stats"></div>
-                    <p id="movieOverview" class="detail-overview"></p>
+                    <p id="movieOverview" class="detail-overview">{{ page.overview if page }}</p>
                     <div class="detail-actions">
                         <button id="watchlistBtn" class="action-btn" onclick="toggleWatchlist()">+ Add to Watchlist</button>
                         <button id="watchedBtn" class="action-btn" onclick="showRatingWidget()">✓ Mark as Watched</button>
@@ -196,7 +196,7 @@
     <script src="{{ url_for('static', filename='js/auth-modal.js') }}"></script>
     <script>
         const movieId = {{ movie_id }};
-        let movieData = null;
+        let movieData = {{ seed|tojson }};
         let inWatchlist = false;
 
         async function toggleWatchlist() {
@@ -256,6 +256,7 @@
                 loadCast();
                 loadRecommendations();
             } catch {
+                if (movieData) return; // the server already rendered the details
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('error').style.display = 'block';
                 document.getElementById('error').textContent = 'Failed to load movie details. Please try again.';

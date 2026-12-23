@@ -23,7 +23,9 @@ class AppSmokeTests(unittest.TestCase):
             "/anime/1",
             "/person/1",
         ]:
-            with self.subTest(path=path):
+            with self.subTest(path=path), \
+                    patch("backend.app.tmdb_fetch", return_value=({"title": "T", "name": "T"}, None, None)), \
+                    patch("backend.app.jikan_get", return_value={"title": "T"}):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
 
@@ -33,7 +35,10 @@ class AppSmokeTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertIn("image/svg+xml", response.content_type)
         for path in ("/", "/browse", "/movie/1", "/tv/1", "/anime/1", "/person/1", "/profile", "/onboarding"):
-            self.assertNotIn("via.placeholder.com", self.client.get(path).get_data(as_text=True))
+            with patch("backend.app.tmdb_fetch", return_value=({"title": "T", "name": "T"}, None, None)), \
+                    patch("backend.app.jikan_get", return_value={"title": "T"}):
+                body = self.client.get(path).get_data(as_text=True)
+            self.assertNotIn("via.placeholder.com", body)
 
     def test_recommendations_reject_missing_tmdb_key(self):
         with patch("backend.app.TMDB_API_KEY", None):
