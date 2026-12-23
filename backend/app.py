@@ -56,11 +56,14 @@ SUPABASE_ANON = os.getenv("SUPABASE_ANON_KEY",
     "4cCI6MjA4NjUyNTM0N30.OzS9coMZ3YJc9lumZWrIo5aQS2zT0YHHu3I1rKDoioI"
 )
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+# Groq retires models regularly, so the model can be changed without a code change.
+GROQ_MODEL = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
+CHAT_UNAVAILABLE = "Chat is unavailable right now. Please try again later."
 SUPPORTED_COMMENT_MEDIA_TYPES = {"movie", "tv", "anime"}
 
 # Initialize Groq client
 if GROQ_API_KEY:
-    groq_client = Groq(api_key=GROQ_API_KEY)
+    groq_client = Groq(api_key=GROQ_API_KEY, timeout=25.0, max_retries=1)
 else:
     groq_client = None
 
@@ -248,7 +251,8 @@ def get_movie_trailer(movie_id):
 @limiter.limit("20 per hour")
 def chat():
     if not groq_client:
-        return jsonify({"error": "Chatbot service not available. GROQ_API_KEY not configured."}), 503
+        app.logger.error("Chat requested but GROQ_API_KEY is not configured.")
+        return jsonify({"error": CHAT_UNAVAILABLE}), 503
 
     try:
         data = request.get_json(silent=True) or {}
@@ -277,23 +281,43 @@ Help users by:
 
 Keep responses concise (2-3 paragraphs max) and friendly."""
         
+        # gpt-oss models reason before answering and those tokens count towards the limit, so
+        # keep the effort low and leave room for the reply. groq 0.18 has no named arguments
+        # for these options, hence extra_body. Other models reject them.
+        options = {}
+        if GROQ_MODEL.startswith("openai/gpt-oss"):
+            options["extra_body"] = {"reasoning_effort": "low", "include_reasoning": False}
+
         # Call Groq API
         chat_completion = groq_client.chat.completions.create(
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_message}
             ],
-            model="llama-3.3-70b-versatile",
+            model=GROQ_MODEL,
             temperature=0.7,
-            max_tokens=500
+            max_completion_tokens=1500,
+            **options,
         )
         
-        response_text = chat_completion.choices[0].message.content
-        
+        choice = chat_completion.choices[0]
+        response_text = (choice.message.content or "").strip()
+        if not response_text:
+            app.logger.error(
+                "Groq returned an empty reply (model=%s, finish_reason=%s)",
+                GROQ_MODEL, choice.finish_reason,
+            )
+            return jsonify({"error": CHAT_UNAVAILABLE}), 502
+
         return jsonify({"response": response_text})
-        
-    except Exception:
-        return jsonify({"error": "Chat service unavailable. Please try again later."}), 500
+
+    except Exception as exc:
+        # The user gets a generic message; the cause (e.g. a retired model) goes to the log.
+        app.logger.error(
+            "Groq chat failed (model=%s, status=%s): %s: %s",
+            GROQ_MODEL, getattr(exc, "status_code", None), type(exc).__name__, exc,
+        )
+        return jsonify({"error": CHAT_UNAVAILABLE}), 502
 
 
 @app.route("/health")
