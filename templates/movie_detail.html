@@ -137,7 +137,7 @@
                     <textarea class="comment-input" id="commentInput" rows="2" placeholder="Share your thoughts… (sign in to post)"></textarea>
                     <button class="comment-submit" id="commentSubmit" onclick="postComment()">Post</button>
                 </div>
-                <div class="comments-list" id="commentsList"><p class="comment-empty">No comments yet. Be the first!</p></div>
+                <div class="comments-list" id="commentsList"><p class="comment-empty">Loading comments…</p></div>
             </div>
 
             <div class="chatbot-container">
@@ -451,9 +451,12 @@
         async function loadComments() {
             try {
                 const res = await fetch(`/api/comments?media_id=${movieId}&media_type=movie`);
+                if (!res.ok) throw new Error();
                 const { results = [] } = await res.json();
                 renderComments(results);
-            } catch {}
+            } catch {
+                document.getElementById('commentsList').innerHTML = '<p class="comment-empty">Comments are unavailable right now.</p>';
+            }
         }
 
         function renderComments(comments) {

@@ -330,8 +330,9 @@
         async function loadAnimeDetails() {
             try {
                 const res = await fetch(`/api/anime/${animeId}`);
-                if (!res.ok) throw new Error();
-                animeData = await res.json();
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(body.error);
+                animeData = body;
                 displayAnime(animeData);
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('animeContent').style.display = 'block';
@@ -345,10 +346,10 @@
                     ).join('');
                     document.getElementById('providersSection').style.display = 'block';
                 }
-            } catch {
+            } catch (e) {
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('error').style.display = 'block';
-                document.getElementById('error').textContent = 'Failed to load anime details. Please try again.';
+                document.getElementById('error').textContent = e.message || 'Failed to load anime details. Please try again.';
             }
         }
 

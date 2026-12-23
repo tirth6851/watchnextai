@@ -498,11 +498,14 @@ async function loadContent({ page, replace = false } = {}) {
     // A superseded or aborted load must not touch the UI or state of the newer one.
     if (error.name === "AbortError" || isStale()) return;
     state.hasMore = false;
+    // Do not leave the previous tab's cards under the new heading.
+    if (replace) container.innerHTML = "";
     if (loading) {
-      loading.textContent = "Could not load content. Please try again.";
+      loading.textContent = state.currentContentType === "anime" && !state.isGlobalSearch && error.message
+        ? error.message
+        : "Could not load content. Please try again.";
       loading.style.display = "block";
     }
-    showToast(error.message || "Could not load content.", "error");
   } finally {
     if (!isStale()) {
       state.isLoading = false;
@@ -709,6 +712,14 @@ async function loadSuggestions() {
 
   // Check auth
   const session = await (typeof checkAuth === "function" ? checkAuth() : Promise.resolve(null));
+  const showUnavailable = () => {
+    const message = document.createElement("p");
+    message.className = "foryou-empty";
+    message.textContent = ACCOUNTS_UNAVAILABLE;
+    content.replaceChildren(message);
+    if (loadingEl) loadingEl.style.display = "none";
+  };
+  if (!session && accountsDown) return showUnavailable();
   if (!session) {
     content.innerHTML = `<div class="foryou-page"><div class="foryou-empty"><div class="foryou-empty-icon">🔒</div><h3>Sign in to see your picks</h3><p>We'll personalise suggestions based on your watchlist and watch history.</p><button class="pill-btn" onclick="openAuthModal()" style="background:var(--accent);color:white;border-color:var(--accent);">Sign In</button></div></div>`;
     if (loadingEl) loadingEl.style.display = "none";
@@ -722,6 +733,7 @@ async function loadSuggestions() {
       (typeof getWatchlist === "function" ? getWatchlist() : Promise.resolve({ success: false })),
       (typeof getWatched   === "function" ? getWatched()   : Promise.resolve({ success: false })),
     ]);
+    if (!wl.success && !wd.success) return showUnavailable();
     watchlistItems = wl.success ? (wl.data || []) : [];
     watchedItems   = wd.success ? (wd.data || []) : [];
   } catch {}

@@ -67,6 +67,27 @@ class FrontendTests(unittest.TestCase):
                     self.assertIn("&lt;img src=x onerror=alert(1)&gt;", html)
                     self.assertNotIn("<img", html)
 
+    def test_unreachable_supabase_is_reported(self):
+        out = self.run_js(
+            "globalThis.window = globalThis; window.location = { origin: 'http://x' };"
+            "console.error = () => {}; globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };"
+            "window.supabase = { createClient: (u, k, { global: { fetch } }) => ({"
+            "  auth: { getSession: () => new Promise(() => {}),"
+            "    signInWithPassword: () => fetch(u).then(null, (error) => ({ error })) } }) };",
+            "{", static_js("auth.js"), """
+            (async () => {
+                const signedIn = await signIn("a@b.c", "x");
+                const google = await signInWithGoogle();
+                accountsDown = false;
+                const started = Date.now();
+                const session = await checkAuth();
+                console.log(JSON.stringify([signedIn, google, session, accountsDown, Date.now() - started < 6000]));
+                process.exit(0);
+            })(); }""")
+        failure = {"success": False,
+                   "error": "Accounts and lists are unavailable right now. Please try again later."}
+        self.assertEqual(out, [failure, failure, None, True, True])
+
     def test_escape_and_url_helpers(self):
         out = self.run_js(static_js("util.js"), """console.log(JSON.stringify([
             escapeHtml(`"'&<>`), escapeHtml(null), safeUrl("javascript:alert(1)"), safeUrl("https://a.b/")]))""")

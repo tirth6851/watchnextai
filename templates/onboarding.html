@@ -242,6 +242,8 @@
         let _cursor       = 0;
         let _current      = null;
         let _loading      = false;
+        let _loadFailed   = false;   // an outage is not the end of the list
+        let _saveWarned   = false;
         let _dragStartX   = 0;
         let _skipStreak   = 0;       // consecutive skips
         let _lastRated    = null;    // last item the user rated (for skip-streak recs)
@@ -266,7 +268,13 @@
         }
         function _showGate() {
             document.getElementById('obAuthLoading').style.display = 'none';
-            document.getElementById('obAuthGate').style.display    = 'flex';
+            const gate = document.getElementById('obAuthGate');
+            if (accountsDown) {
+                gate.querySelector('h2').textContent = 'Accounts are unavailable';
+                gate.querySelector('p').textContent  = ACCOUNTS_UNAVAILABLE;
+                gate.querySelector('a').textContent  = 'Back to home';
+            }
+            gate.style.display = 'flex';
         }
 
         // ── Category switch ──────────────────────────────────────────────────
@@ -289,7 +297,9 @@
                 else                              url = '/api/anime?category=top&page='         + _trendingPage;
 
                 const res  = await fetch(url);
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error);
+                _loadFailed = false;
                 const items = data.movies || data.shows || data.anime || [];
                 const seen  = new Set(_queue.map(_itemId));
                 items.forEach(item => {
@@ -297,7 +307,9 @@
                     if (!_seenIds.has(_itemId(item))) { _queue.push(item); _seenIds.add(_itemId(item)); }
                 });
             } catch(e) {
-                _trendingPage++; console.error('onboarding fetch error', e);
+                _loadFailed = true;
+                console.error('onboarding fetch error', e);
+                window.showToast(e.message || 'Could not load titles. Please try again.', 'error');
             } finally {
                 _loading = false;
             }
@@ -380,7 +392,7 @@
             document.getElementById('obCard1').className = 'ob-card stack-1';
             document.getElementById('obCard2').className = 'ob-card stack-2';
 
-            if (!_current) showDone();
+            if (!_current && !_loadFailed) showDone();
         }
 
         // ── Rate / act on item ────────────────────────────────────────────────
@@ -420,9 +432,14 @@
             const poster = _itemPoster(item);
 
             try {
-                if      (action === 'watchlist') await addToWatchlist(id, type, title, poster);
-                else if (action === 'watched')   await markAsWatched(id, type, title, null, poster);
-                else if (action === 'watching')  await markAsWatching(id, type, title, poster, 1, 1, null);
+                let saved;
+                if      (action === 'watchlist') saved = await addToWatchlist(id, type, title, poster);
+                else if (action === 'watched')   saved = await markAsWatched(id, type, title, null, poster);
+                else if (action === 'watching')  saved = await markAsWatching(id, type, title, poster, 1, 1, null);
+                if (saved && !saved.success && !_saveWarned) {
+                    _saveWarned = true;
+                    window.showToast(saved.error || 'Your picks could not be saved.', 'error');
+                }
             } catch(e) { console.warn('save error', e); }
 
             if (_rated >= GOAL) finishOnboarding();

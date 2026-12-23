@@ -104,13 +104,16 @@ async function populateRow(rowId, url, cardFn, itemsKey) {
   if (!row) return;
   try {
     const resp = await fetch(url);
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = await resp.json();
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error);
     const items = data[itemsKey] || [];
     row.innerHTML = "";
     items.slice(0, 20).forEach((item) => row.appendChild(cardFn(item)));
   } catch (e) {
-    row.innerHTML = `<p style="color:var(--text-muted);padding:1rem;">Could not load content.</p>`;
+    const message = document.createElement("p");
+    message.className = "home-row__loading";
+    message.textContent = rowId === "topAnimeRow" && e.message ? e.message : "Could not load content. Please try again later.";
+    row.replaceChildren(message);
   }
 }
 

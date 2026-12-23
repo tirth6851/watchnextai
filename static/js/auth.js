@@ -6,15 +6,59 @@ const SUPABASE_ANON_KEY = 'sb_publishable_M327T9xB7uaQFaNUZtJkRw_VmGK3L7n';
 if (typeof window.supabase === 'undefined') {
     console.error('Supabase SDK not loaded. Auth features will be unavailable.');
 }
+const ACCOUNTS_UNAVAILABLE = 'Accounts and lists are unavailable right now. Please try again later.';
+
+// True when the last attempt to reach Supabase failed, so pages can say so instead of
+// showing "sign in" or an empty list.
+let accountsDown = !window.supabase;
+
+// Give up on a request after 8s; the SDK itself never does.
+async function _fetchWithTimeout(input, init = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    init.signal?.addEventListener('abort', () => controller.abort());
+    try {
+        const response = await fetch(input, { ...init, signal: controller.signal });
+        accountsDown = response.status >= 500;
+        return response;
+    } catch (e) {
+        accountsDown = true;
+        throw e;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 const supabase = window.supabase
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: _fetchWithTimeout } })
     : null;
 
-// Check if user is logged in
+// Network failures surface as "Failed to fetch", "Load failed", "AbortError: …" and so on.
+function _friendlyError(error) {
+    const message = error?.message || '';
+    return !message || accountsDown || /fetch|network|load failed|abort|timed? ?out/i.test(message)
+        ? ACCOUNTS_UNAVAILABLE
+        : message;
+}
+
+// Check if user is logged in. Refreshing an expired session retries for up to 30s when
+// Supabase is unreachable, so stop waiting after 4s and treat the visitor as signed out.
 async function checkAuth() {
     if (!supabase) return null;
-    const { data: { session } } = await supabase.auth.getSession();
-    return session;
+    let timer;
+    const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => { accountsDown = true; resolve(null); }, 4000);
+    });
+    try {
+        return await Promise.race([
+            supabase.auth.getSession().then(({ data }) => data?.session || null),
+            timeout,
+        ]);
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 // Sign up new user
@@ -35,10 +79,7 @@ async function signUp(email, password, displayName) {
         if (error.code === 'user_already_exists' || error.message?.toLowerCase().includes('already registered')) {
             return { success: false, error: 'This email is already registered. Please sign in instead.' };
         }
-        const msg = error.message === 'Failed to fetch'
-            ? 'Cannot reach auth server. Check your internet connection or try again later.'
-            : error.message;
-        return { success: false, error: msg };
+        return { success: false, error: _friendlyError(error) };
     }
 
     // Empty identities = email already registered (Supabase behaviour when email confirmation is on)
@@ -58,10 +99,7 @@ async function signIn(email, password) {
 
     if (error) {
         console.error('Sign in error:', error);
-        const msg = error.message === 'Failed to fetch'
-            ? 'Cannot reach auth server. Check your internet connection or try again later.'
-            : error.message;
-        return { success: false, error: msg };
+        return { success: false, error: _friendlyError(error) };
     }
     
     return { success: true, user: data.user };
@@ -69,11 +107,18 @@ async function signIn(email, password) {
 
 // Sign in with Google (OAuth)
 async function signInWithGoogle() {
+    // This navigates to Supabase, which would strand the visitor on a browser error page
+    // while it is down. Any answer at all (even an opaque one) means it is reachable.
+    try {
+        await _fetchWithTimeout(`${SUPABASE_URL}/auth/v1/health`, { mode: 'no-cors' });
+    } catch {
+        return { success: false, error: ACCOUNTS_UNAVAILABLE };
+    }
     const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: window.location.origin + '/onboarding' }
     });
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: _friendlyError(error) };
     return { success: true }; // browser will redirect — this rarely returns
 }
 
@@ -82,21 +127,21 @@ async function forgotPassword(email) {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: window.location.origin
     });
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: _friendlyError(error) };
     return { success: true };
 }
 
 // Set a new password (called after PASSWORD_RECOVERY event or OTP recovery)
 async function updatePassword(newPassword) {
     const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: _friendlyError(error) };
     return { success: true };
 }
 
 // Verify a 6-digit OTP (type: 'signup' | 'recovery' | 'email')
 async function verifyOtp(email, token, type) {
     const { data, error } = await supabase.auth.verifyOtp({ email, token, type });
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: _friendlyError(error) };
     return { success: true, session: data.session };
 }
 
@@ -104,31 +149,31 @@ async function verifyOtp(email, token, type) {
 
 async function mfaEnroll() {
     const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp' });
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: _friendlyError(error) };
     return { success: true, id: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
 }
 
 async function mfaChallenge(factorId) {
     const { data, error } = await supabase.auth.mfa.challenge({ factorId });
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: _friendlyError(error) };
     return { success: true, challengeId: data.id };
 }
 
 async function mfaVerify(factorId, challengeId, code) {
     const { error } = await supabase.auth.mfa.verify({ factorId, challengeId, code });
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: _friendlyError(error) };
     return { success: true };
 }
 
 async function mfaListFactors() {
     const { data, error } = await supabase.auth.mfa.listFactors();
-    if (error) return { success: false, totp: [] };
+    if (error) return { success: false, totp: [], error: _friendlyError(error) };
     return { success: true, totp: data.totp || [] };
 }
 
 async function mfaUnenroll(factorId) {
     const { error } = await supabase.auth.mfa.unenroll({ factorId });
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: _friendlyError(error) };
     return { success: true };
 }
 
@@ -138,7 +183,7 @@ async function signOut() {
     
     if (error) {
         console.error('Sign out error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
     
     return { success: true };
@@ -175,7 +220,7 @@ async function addToWatchlist(mediaId, mediaType, title, posterPath) {
 
     if (error) {
         console.error('Add to watchlist error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
 
     // Schedule check-in reminder 1-5 hours after adding
@@ -199,7 +244,7 @@ async function removeFromWatchlist(mediaId) {
     
     if (error) {
         console.error('Remove from watchlist error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
     
     return { success: true };
@@ -219,7 +264,7 @@ async function getWatchlist() {
     
     if (error) {
         console.error('Get watchlist error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
     
     return { success: true, data: data };
@@ -245,7 +290,7 @@ async function markAsWatched(mediaId, mediaType, title, rating, posterPath) {
 
     if (error) {
         console.error('Mark as watched error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
 
     // Schedule check-in reminder 1-5 hours after adding
@@ -269,7 +314,7 @@ async function removeFromWatched(mediaId) {
 
     if (error) {
         console.error('Remove from watched error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
 
     return { success: true };
@@ -290,7 +335,7 @@ async function getWatched() {
 
     if (error) {
         console.error('Get watched error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
 
     return { success: true, data: data };
@@ -317,7 +362,7 @@ async function markAsWatching(mediaId, mediaType, title, posterPath, season, epi
 
     if (error) {
         console.error('Mark as watching error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
     return { success: true };
 }
@@ -334,7 +379,7 @@ async function removeFromWatching(mediaId) {
 
     if (error) {
         console.error('Remove from watching error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
     return { success: true };
 }
@@ -350,7 +395,41 @@ async function getWatching() {
 
     if (error) {
         console.error('Get watching error:', error);
-        return { success: false, error: error.message };
+        return { success: false, error: _friendlyError(error) };
     }
     return { success: true, data: data };
 }
+
+// Without the SDK, or if it throws, every call above reports failure instead of crashing.
+function _guarded(fn) {
+    return async (...args) => {
+        if (!supabase) return { success: false, error: ACCOUNTS_UNAVAILABLE };
+        try {
+            return await fn(...args);
+        } catch (e) {
+            console.error(`${fn.name} failed:`, e);
+            return { success: false, error: _friendlyError(e) };
+        }
+    };
+}
+signUp = _guarded(signUp);
+signIn = _guarded(signIn);
+signInWithGoogle = _guarded(signInWithGoogle);
+forgotPassword = _guarded(forgotPassword);
+updatePassword = _guarded(updatePassword);
+verifyOtp = _guarded(verifyOtp);
+mfaEnroll = _guarded(mfaEnroll);
+mfaChallenge = _guarded(mfaChallenge);
+mfaVerify = _guarded(mfaVerify);
+mfaListFactors = _guarded(mfaListFactors);
+mfaUnenroll = _guarded(mfaUnenroll);
+signOut = _guarded(signOut);
+addToWatchlist = _guarded(addToWatchlist);
+removeFromWatchlist = _guarded(removeFromWatchlist);
+getWatchlist = _guarded(getWatchlist);
+markAsWatched = _guarded(markAsWatched);
+removeFromWatched = _guarded(removeFromWatched);
+getWatched = _guarded(getWatched);
+markAsWatching = _guarded(markAsWatching);
+removeFromWatching = _guarded(removeFromWatching);
+getWatching = _guarded(getWatching);

@@ -1,11 +1,13 @@
 import unittest
 from unittest.mock import patch
 
-from backend.app import app
+from backend.app import app, limiter, reset_jikan_state
 
 
 class AppSmokeTests(unittest.TestCase):
     def setUp(self):
+        limiter.reset()
+        reset_jikan_state()
         self.client = app.test_client()
 
     def test_page_routes_render(self):

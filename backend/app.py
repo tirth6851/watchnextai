@@ -3,6 +3,7 @@ import os
 import re
 import smtplib
 import threading
+import time
 import random
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -44,10 +45,14 @@ _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{1,63}$")
 TMDB_API_KEY = os.getenv("TMDB_API_KEY")
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 REQUEST_TIMEOUT = 10
-# Anime is a best-effort extra in the combined /api/search. Jikan is often slow or
-# unreachable, and the search must not wait the full REQUEST_TIMEOUT for it:
-# (connect, read) seconds.
+# Jikan (anime) is often slow or unreachable, so pages must not wait the full REQUEST_TIMEOUT
+# for it, least of all the combined /api/search. (connect, read) seconds.
+JIKAN_TIMEOUT = (3, 5)
 JIKAN_SEARCH_TIMEOUT = (3, 4)
+JIKAN_CACHE_SECONDS = 600      # how long a good answer is reused
+JIKAN_COOLDOWN_SECONDS = 60    # after an outage, how long to answer without calling Jikan
+JIKAN_CACHE_MAX = 256
+ANIME_UNAVAILABLE = "Anime listings are unavailable right now. Please try again in a few minutes."
 SUPABASE_TIMEOUT = (3, 5)
 ACCOUNTS_UNAVAILABLE = "Accounts and lists are unavailable right now. Please try again later."
 # Public anon key — safe to hardcode (already in JS frontend)
@@ -120,6 +125,64 @@ TV_ENDPOINTS = {
 
 # Jikan API (MyAnimeList) for anime
 JIKAN_BASE_URL = "https://api.jikan.moe/v4"
+
+
+class JikanError(Exception):
+    def __init__(self, message: str, status: int = 502):
+        super().__init__(message)
+        self.status = status
+
+
+# Per process, like the rate limiter: each Vercel instance keeps its own copy.
+_jikan_lock = threading.Lock()
+_jikan_cache: dict = {}
+_jikan_down_until = 0.0
+
+
+def reset_jikan_state():
+    global _jikan_down_until
+    with _jikan_lock:
+        _jikan_cache.clear()
+        _jikan_down_until = 0.0
+
+
+def jikan_get(path: str, timeout=JIKAN_TIMEOUT, **params):
+    """Return the "data" part of a Jikan response, or raise JikanError.
+
+    Good answers are cached briefly. After an outage, calls are skipped for a short cooldown
+    so that one slow request does not become one per visitor; an expired answer is better
+    than none and is served meanwhile.
+    """
+    global _jikan_down_until
+    key = (path, tuple(sorted(params.items())))
+    now = time.monotonic()
+    with _jikan_lock:
+        cached = _jikan_cache.get(key)
+        down = now < _jikan_down_until
+    if cached and (down or now - cached[0] < JIKAN_CACHE_SECONDS):
+        return cached[1]
+    if down:
+        raise JikanError(ANIME_UNAVAILABLE)
+
+    try:
+        response = requests.get(f"{JIKAN_BASE_URL}{path}", params=params, timeout=timeout)
+        if response.status_code == 404:
+            raise JikanError("Anime not found.", 404)
+        response.raise_for_status()
+        data = response.json().get("data")
+    except (requests.exceptions.RequestException, ValueError) as exc:
+        app.logger.warning("Jikan request failed for %s: %s", path, exc)
+        with _jikan_lock:
+            _jikan_down_until = time.monotonic() + JIKAN_COOLDOWN_SECONDS
+        if cached:
+            return cached[1]
+        raise JikanError(ANIME_UNAVAILABLE) from exc
+
+    with _jikan_lock:
+        if len(_jikan_cache) >= JIKAN_CACHE_MAX:
+            _jikan_cache.pop(next(iter(_jikan_cache)))
+        _jikan_cache[key] = (time.monotonic(), data)
+    return data
 
 
 def tmdb_get(path: str, **params):
@@ -424,35 +487,22 @@ def anime_detail(anime_id):
 @app.route("/api/anime")
 def get_anime():
     category = request.args.get("category", "top")
-    page = request.args.get("page", 1, type=int)
-    
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+
     try:
         if category == "search":
-            query = request.args.get("query", "")
+            query = request.args.get("query", "").strip()
             if not query:
                 return jsonify({"anime": [], "error": "No query provided."}), 400
-            
-            response = requests.get(
-                f"{JIKAN_BASE_URL}/anime",
-                params={"q": query, "page": page},
-                timeout=REQUEST_TIMEOUT
-            )
-            response.raise_for_status()
-            data = response.json()
-            return jsonify({"anime": data.get("data", [])})
-        
+            if len(query) > 200:
+                return jsonify({"anime": [], "error": "Query too long."}), 400
+            return jsonify({"anime": jikan_get("/anime", q=query, page=page) or []})
+
         # Default: top anime
-        response = requests.get(
-            f"{JIKAN_BASE_URL}/top/anime",
-            params={"page": page},
-            timeout=REQUEST_TIMEOUT
-        )
-        response.raise_for_status()
-        data = response.json()
-        return jsonify({"anime": data.get("data", [])})
-        
-    except requests.exceptions.RequestException:
-        return jsonify({"anime": [], "error": "Upstream service unavailable."}), 502
+        return jsonify({"anime": jikan_get("/top/anime", page=page) or []})
+    except JikanError as exc:
+        return jsonify({"anime": [], "error": str(exc)}), exc.status
+
 
 @app.route("/api/movie/<int:movie_id>/watch-providers")
 def get_movie_watch_providers(movie_id):
@@ -475,31 +525,22 @@ def get_tv_watch_providers(tv_id):
 @app.route("/api/anime/<int:anime_id>")
 def get_anime_details(anime_id):
     try:
-        response = requests.get(
-            f"{JIKAN_BASE_URL}/anime/{anime_id}/full",
-            timeout=REQUEST_TIMEOUT
-        )
-        response.raise_for_status()
-        return jsonify(response.json().get("data", {}))
-    except requests.exceptions.RequestException:
-        return jsonify({"error": "Upstream service unavailable."}), 502
+        return jsonify(jikan_get(f"/anime/{anime_id}/full") or {})
+    except JikanError as exc:
+        return jsonify({"error": str(exc)}), exc.status
 
 @app.route("/api/anime/<int:anime_id>/recommendations")
 def get_anime_recommendations(anime_id):
     try:
-        response = requests.get(
-            f"{JIKAN_BASE_URL}/anime/{anime_id}/recommendations",
-            timeout=REQUEST_TIMEOUT
-        )
-        response.raise_for_status()
-        recs = [
-            {"mal_id": i["entry"]["mal_id"], "title": i["entry"]["title"], "images": i["entry"]["images"]}
-            for i in response.json().get("data", [])[:12]
-            if i.get("entry")
-        ]
-        return jsonify({"results": recs})
-    except requests.exceptions.RequestException:
-        return jsonify({"results": [], "error": "Upstream service unavailable."}), 502
+        data = jikan_get(f"/anime/{anime_id}/recommendations") or []
+    except JikanError as exc:
+        return jsonify({"results": [], "error": str(exc)}), exc.status
+    recs = [
+        {"mal_id": i["entry"]["mal_id"], "title": i["entry"]["title"], "images": i["entry"]["images"]}
+        for i in data[:12]
+        if i.get("entry")
+    ]
+    return jsonify({"results": recs})
 
 
 class AuthError(Exception):
@@ -659,19 +700,11 @@ def global_search():
 
     def fetch_anime():
         try:
-            resp = requests.get(
-                f"{JIKAN_BASE_URL}/anime",
-                params={"q": query, "page": page},
-                timeout=JIKAN_SEARCH_TIMEOUT,
-            )
-            resp.raise_for_status()
-            items = []
-            for a in resp.json().get("data", []):
-                a["media_type"] = "anime"
-                items.append(a)
-            return items
-        except Exception:
-            return []
+            data = jikan_get("/anime", timeout=JIKAN_SEARCH_TIMEOUT, q=query, page=page) or []
+        except JikanError:
+            return []  # movies and TV still show
+        # Copy: the cached dicts are shared between requests.
+        return [{**a, "media_type": "anime"} for a in data]
 
     with ThreadPoolExecutor(max_workers=3) as executor:
         futures = [executor.submit(fetch_movies), executor.submit(fetch_tv), executor.submit(fetch_anime)]
@@ -974,12 +1007,13 @@ def get_comments():
         resp = requests.get(
             f"{SUPABASE_URL}/rest/v1/comments?{params}",
             headers={"apikey": SUPABASE_ANON, "Authorization": f"Bearer {SUPABASE_ANON}"},
-            timeout=REQUEST_TIMEOUT,
+            timeout=SUPABASE_TIMEOUT,
         )
         resp.raise_for_status()
         return jsonify({"results": resp.json()})
-    except Exception:
-        return jsonify({"results": [], "error": "Could not load comments."}), 502
+    except Exception as exc:
+        app.logger.error("Could not load comments: %s", exc)
+        return jsonify({"results": [], "error": "Comments are unavailable right now."}), 502
 
 
 @app.route("/api/comments", methods=["POST"])
@@ -1025,7 +1059,7 @@ def post_comment():
             },
             json={"content": content, "media_id": media_id, "media_type": media_type,
                   "user_id": user["id"], "username": username},
-            timeout=REQUEST_TIMEOUT,
+            timeout=SUPABASE_TIMEOUT,
         )
         resp.raise_for_status()
         return jsonify({"success": True, "comment": resp.json()[0] if resp.json() else {}})
