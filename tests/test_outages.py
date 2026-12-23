@@ -11,7 +11,7 @@ def reply(data, status=200):
     response = MagicMock(status_code=status)
     response.json.return_value = {"data": data}
     if status >= 400:
-        response.raise_for_status.side_effect = requests.exceptions.HTTPError(str(status))
+        response.raise_for_status.side_effect = requests.exceptions.HTTPError(str(status), response=response)
     return response
 
 
@@ -43,6 +43,14 @@ class AnimeOutageTests(unittest.TestCase):
             response = self.client.get("/api/anime")
         self.assertEqual(get.call_count, 1)
         self.assertEqual((response.status_code, response.get_json()), (200, {"anime": [{"mal_id": 1}]}))
+
+    def test_rejected_request_does_not_pause_other_requests(self):
+        for status, calls in ((400, 2), (429, 2), (503, 1)):
+            with self.subTest(status=status), patch("requests.get", return_value=reply(None, status)) as get:
+                reset_jikan_state()
+                self.assertEqual(self.client.get("/api/anime?page=99999999").status_code, 502)
+                self.client.get("/api/anime")
+                self.assertEqual(get.call_count, calls)
 
     def test_missing_title_is_404_and_does_not_block_others(self):
         with patch("requests.get", return_value=reply(None, 404)):

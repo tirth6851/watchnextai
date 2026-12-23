@@ -300,6 +300,7 @@
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error);
                 _loadFailed = false;
+                _trendingPage++;
                 const items = data.movies || data.shows || data.anime || [];
                 const seen  = new Set(_queue.map(_itemId));
                 items.forEach(item => {
@@ -392,6 +393,11 @@
             document.getElementById('obCard1').className = 'ob-card stack-1';
             document.getElementById('obCard2').className = 'ob-card stack-2';
 
+            // Keep the tabs usable after an outage instead of claiming the list is finished.
+            const hint = document.querySelector('.ob-hint');
+            hint.textContent = !_current && _loadFailed
+                ? 'These titles could not be loaded. Try another tab, or come back in a few minutes.'
+                : '← Swipe or use buttons below →';
             if (!_current && !_loadFailed) showDone();
         }
 

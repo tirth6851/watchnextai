@@ -172,8 +172,12 @@ def jikan_get(path: str, timeout=JIKAN_TIMEOUT, **params):
         data = response.json().get("data")
     except (requests.exceptions.RequestException, ValueError) as exc:
         app.logger.warning("Jikan request failed for %s: %s", path, exc)
-        with _jikan_lock:
-            _jikan_down_until = time.monotonic() + JIKAN_COOLDOWN_SECONDS
+        # Only an outage pauses all calls. A rejected request (400, 429…) says nothing
+        # about the next one, and visitors control parts of the request.
+        if isinstance(exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)) \
+                or getattr(getattr(exc, "response", None), "status_code", None) in (502, 503, 504):
+            with _jikan_lock:
+                _jikan_down_until = time.monotonic() + JIKAN_COOLDOWN_SECONDS
         if cached:
             return cached[1]
         raise JikanError(ANIME_UNAVAILABLE) from exc
