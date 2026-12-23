@@ -1,5 +1,8 @@
 -- WatchNextAI – Supabase schema
 -- Run this in the Supabase SQL Editor (https://supabase.com/dashboard → SQL Editor)
+--
+-- WARNING: section 1 deletes every saved watchlist, watched and watching row. On a project
+-- that already has users, run only the section you need. Section 6 is safe to run on its own.
 
 -- 1. Clean slate (safe if tables don't exist yet)
 DROP TABLE IF EXISTS watching  CASCADE;
@@ -63,3 +66,28 @@ CREATE POLICY "watching_select"  ON watching  FOR SELECT USING (auth.uid() = use
 CREATE POLICY "watching_insert"  ON watching  FOR INSERT WITH CHECK (auth.uid() = user_id);
 CREATE POLICY "watching_update"  ON watching  FOR UPDATE USING (auth.uid() = user_id);
 CREATE POLICY "watching_delete"  ON watching  FOR DELETE USING (auth.uid() = user_id);
+
+-- 6. comments (public to read, written by their author)
+-- Safe to re-run: it never drops the table. An existing table keeps its columns and any
+-- policies with other names, so check those by hand.
+CREATE TABLE IF NOT EXISTS comments (
+    id          uuid        DEFAULT gen_random_uuid() PRIMARY KEY,
+    user_id     uuid        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    media_id    integer     NOT NULL CHECK (media_id > 0),
+    media_type  text        NOT NULL CHECK (media_type IN ('movie', 'tv', 'anime')),
+    username    text        NOT NULL CHECK (char_length(username) BETWEEN 1 AND 40),
+    content     text        NOT NULL CHECK (char_length(content) BETWEEN 1 AND 1000),
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS comments_media ON comments (media_type, media_id, created_at DESC);
+
+ALTER TABLE comments ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "comments_select" ON comments;
+DROP POLICY IF EXISTS "comments_insert" ON comments;
+DROP POLICY IF EXISTS "comments_delete" ON comments;
+
+CREATE POLICY "comments_select" ON comments FOR SELECT USING (true);
+CREATE POLICY "comments_insert" ON comments FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "comments_delete" ON comments FOR DELETE TO authenticated USING (auth.uid() = user_id);
+-- No UPDATE policy: comments cannot be edited.
