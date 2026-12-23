@@ -49,7 +49,7 @@ REQUEST_TIMEOUT = 10
 # Public address, for canonical links and the sitemap. Never taken from the request's Host header.
 SITE_URL = (os.getenv("SITE_URL") or "https://watchnextai-orpin.vercel.app").rstrip("/")
 # Detail pages and the sitemap wait for the provider before responding, so give up sooner.
-PAGE_TIMEOUT = (2, 4)
+PAGE_TIMEOUT = (1.5, 4)  # connect applies per resolved address
 SITEMAP_CACHE_SECONDS = 6 * 3600
 SITEMAP_RETRY_SECONDS = 300    # how long a sitemap with a provider missing is reused
 # Jikan (anime) is often slow or unreachable, so pages must not wait the full REQUEST_TIMEOUT
@@ -560,7 +560,7 @@ def get_tv_credits(tv_id):
 def anime_detail(anime_id):
     status, page, seed = 503, None, None
     try:
-        data = jikan_get(f"/anime/{anime_id}/full", timeout=JIKAN_SEARCH_TIMEOUT)
+        data = jikan_get(f"/anime/{anime_id}/full", timeout=PAGE_TIMEOUT)
     except JikanError as exc:
         data, status = None, 404 if exc.status == 404 else 503
     if data and data.get("title"):
@@ -1025,7 +1025,7 @@ def _sitemap_tmdb_paths(source):
 
 def _sitemap_anime_paths():
     try:
-        data = jikan_get("/top/anime", timeout=JIKAN_SEARCH_TIMEOUT, page=1) or []
+        data = jikan_get("/top/anime", timeout=PAGE_TIMEOUT, page=1) or []
     except JikanError:
         return []
     return [f"/anime/{item['mal_id']}" for item in data if isinstance(item.get("mal_id"), int)]
