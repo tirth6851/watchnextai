@@ -140,11 +140,11 @@ function makeMixedCard(item) {
   return makeMovieCard(item);
 }
 
-// ---- Personalised "Because you watched" row ----
+// ---- Signed-in row: picks from your history, or titles like the last one you watched ----
 async function loadRecommendations() {
   if (!supabase) return;
 
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await checkAuth();
   if (!session) return;
 
   // Show "For You" nav link for signed-in users
@@ -163,15 +163,21 @@ async function loadRecommendations() {
   if (error || !watched || watched.length === 0) return;
 
   const seed = watched[0];
-  const uid  = session.user.id;
+  const fetchItems = async (query, options) => {
+    const resp = await fetch(`/api/recommendations?${query}`, options);
+    if (!resp.ok) return [];
+    return ((await resp.json()).results || []).slice(0, 20);
+  };
 
-  // Pass user_id so the backend uses the full personalised recommender
-  const resp = await fetch(
-    `/api/recommendations?media_type=${seed.media_type}&media_id=${seed.media_id}&user_id=${encodeURIComponent(uid)}`
-  );
-  if (!resp.ok) return;
-  const data = await resp.json();
-  const items = (data.results || []).slice(0, 20);
+  // The server identifies the user from the access token.
+  let heading = "✨ Picked for you";
+  let items = await fetchItems(`media_type=${seed.media_type}`, {
+    headers: { Authorization: `Bearer ${session.access_token}` },
+  });
+  if (!items.length) {
+    heading = `Because you watched ${seed.title || "your last title"}`;
+    items = await fetchItems(`media_type=${seed.media_type}&media_id=${seed.media_id}`);
+  }
   if (!items.length) return;
 
   const section = document.getElementById("recsSection");
@@ -179,7 +185,7 @@ async function loadRecommendations() {
   const row = document.getElementById("recsRow");
   if (!section || !title || !row) return;
 
-  title.textContent = `✨ Picked for you`;
+  title.textContent = heading;
   row.innerHTML = "";
   items.forEach((item) => row.appendChild(makeMixedCard(item)));
   section.style.display = "";
@@ -187,7 +193,7 @@ async function loadRecommendations() {
 
 // ---- Init ----
 loadHeroBg();
-loadRecommendations();
+loadRecommendations().catch((e) => console.warn("Recommendations unavailable:", e));
 populateRow("trendingMoviesRow", "/api/movies?category=trending&page=1", makeMovieCard, "movies");
 populateRow("trendingTvRow", "/api/tv_shows?category=trending&page=1", makeTvCard, "shows");
 populateRow("topAnimeRow", "/api/anime?category=top&page=1", makeAnimeCard, "anime");

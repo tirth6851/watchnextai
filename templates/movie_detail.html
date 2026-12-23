@@ -317,9 +317,7 @@
 
         async function loadRecommendations() {
             try {
-                const session = await checkAuth();
-                const uid = session?.user?.id ? `&user_id=${encodeURIComponent(session.user.id)}` : '';
-                const res = await fetch(`/api/recommendations?media_type=movie&media_id=${movieId}${uid}`);
+                const res = await fetch(`/api/recommendations?media_type=movie&media_id=${movieId}`);
                 if (!res.ok) return;
                 const { results = [] } = await res.json();
                 if (!results.length) return;
@@ -483,12 +481,11 @@
             if (!content) return;
             const btn = document.getElementById('commentSubmit');
             btn.disabled = true;
-            const username = session.user?.user_metadata?.full_name || session.user?.email?.split('@')[0] || 'Anonymous';
             try {
                 const res = await fetch('/api/comments', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                    body: JSON.stringify({ content, media_id: movieId, media_type: 'movie', user_id: session.user.id, username })
+                    body: JSON.stringify({ content, media_id: movieId, media_type: 'movie' })
                 });
                 const data = await res.json();
                 if (!res.ok) { window.showToast(data.error || 'Error posting comment.', 'error'); return; }

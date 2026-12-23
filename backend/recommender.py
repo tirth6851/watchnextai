@@ -3,7 +3,8 @@ Content-based recommendation engine for WatchNextAI.
 
 Strategy
 --------
-1. Fetch user's watched items + ratings from Supabase (up to 50 most recent).
+1. Fetch user's watched items + ratings from Supabase (up to 50 most recent), using the
+   user's own access token so row-level security decides what is readable.
 2. Split into seeds: rated (sorted by rating desc) then unrated, capped at 8 seeds.
 3. For each seed fetch TMDB /recommendations + /similar in parallel (max 4 workers).
 4. Score every candidate that appears across seeds:
@@ -14,7 +15,8 @@ Strategy
      final = 0.40·freq + 0.25·weight + 0.25·genre + 0.10·quality
 5. Remove already-watched items, return top-N sorted by final score.
 
-Falls back to pure TMDB passthrough when no history exists.
+This is a fixed formula over TMDB's lists; no machine learning or language model is involved.
+Titles similar to one given title come from recommend_content_based() instead.
 """
 
 import os
@@ -23,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 _TIMEOUT = 8
+_SUPABASE_TIMEOUT = (3, 5)  # (connect, read) seconds
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
@@ -37,37 +40,41 @@ def _tmdb(path: str, api_key: str, **params) -> dict:
         return {}
 
 
-def _supa_fetch(table: str, supa_url: str, supa_key: str, **filters) -> list:
-    """Read rows from a Supabase table via the REST API."""
+class HistoryUnavailable(Exception):
+    """The user's watch history could not be read (as opposed to being empty)."""
+
+
+def _supa_fetch(table: str, supa_url: str, anon_key: str, access_token: str, **filters) -> list:
+    """Read rows from a Supabase table via the REST API as the signed-in user."""
     headers = {
-        "apikey": supa_key,
-        "Authorization": f"Bearer {supa_key}",
+        "apikey": anon_key,
+        "Authorization": f"Bearer {access_token}",
     }
-    params = {k: v for k, v in filters.items()}
     try:
         r = requests.get(
             f"{supa_url}/rest/v1/{table}",
             headers=headers,
-            params=params,
-            timeout=_TIMEOUT,
+            params=filters,
+            timeout=_SUPABASE_TIMEOUT,
         )
         r.raise_for_status()
         return r.json() or []
-    except Exception:
-        return []
+    except (requests.exceptions.RequestException, ValueError) as exc:
+        raise HistoryUnavailable(str(exc)) from exc
 
 
 # ── public API ────────────────────────────────────────────────────────────────
 
-def get_user_history(user_id: str, supa_url: str, supa_key: str) -> list[dict]:
+def get_user_history(user_id: str, supa_url: str, anon_key: str, access_token: str) -> list[dict]:
     """
-    Return user's watched items sorted newest-first.
+    Return user's watched items sorted newest-first. Raises HistoryUnavailable on failure.
     Each row: {media_id, media_type, rating (int|None), title}
     """
     return _supa_fetch(
         "watched",
         supa_url,
-        supa_key,
+        anon_key,
+        access_token,
         **{
             "user_id": f"eq.{user_id}",
             "select": "media_id,media_type,rating,title",
@@ -82,15 +89,17 @@ def recommend_for_user(
     media_type: str,
     api_key: str,
     supa_url: str,
-    supa_key: str,
+    anon_key: str,
+    access_token: str,
     limit: int = 24,
 ) -> list[dict]:
     """
     Build personalised recommendations for *user_id* filtered to *media_type*.
     Returns a ranked list of TMDB item dicts (with media_type injected).
-    Returns [] if the user has no relevant history — caller should fall back.
+    *user_id* must come from a verified token, never from request parameters.
+    Returns [] if the user has no relevant history.
     """
-    history = get_user_history(user_id, supa_url, supa_key)
+    history = get_user_history(user_id, supa_url, anon_key, access_token)
     if not history:
         return []
 

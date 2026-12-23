@@ -315,7 +315,7 @@
                 if (cat === 'anime') {
                     const res  = await fetch(`/api/anime/${id}/recommendations`);
                     const data = await res.json();
-                    recs = (data.data || []).slice(0, 10).map(r => ({ ...r.entry, _cat: 'anime' }));
+                    recs = (data.results || []).slice(0, 10).map(r => ({ ...r, _cat: 'anime' }));
                 } else {
                     const type = cat === 'movies' ? 'movie' : 'tv';
                     const res  = await fetch(`/api/recommendations?media_type=${type}&media_id=${id}`);

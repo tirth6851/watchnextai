@@ -285,7 +285,8 @@ async function getWatched() {
     const { data, error } = await supabase
         .from('watched')
         .select('*')
-        .eq('user_id', session.user.id);
+        .eq('user_id', session.user.id)
+        .order('created_at', { ascending: false });
 
     if (error) {
         console.error('Get watched error:', error);

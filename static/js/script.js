@@ -753,15 +753,17 @@ async function loadSuggestions() {
   }
 
   // ---- Recommendation rows from watch history ----
-  const recentNonAnime = watchedItems.filter((i) => i.media_type !== "anime").slice(-4).reverse();
-  const recentAnime    = watchedItems.filter((i) => i.media_type === "anime").slice(-2).reverse();
+  // getWatched() returns the newest first. Each row holds titles similar to that one item.
+  const recentNonAnime = watchedItems.filter((i) => i.media_type !== "anime").slice(0, 4);
+  const recentAnime    = watchedItems.filter((i) => i.media_type === "anime").slice(0, 2);
+  const watchedKeys    = new Set(watchedItems.map((i) => `${i.media_type}:${i.media_id}`));
+  const unwatched      = (type, id) => !watchedKeys.has(`${type}:${id}`);
 
   for (const item of recentNonAnime) {
     try {
-      const uid = session?.user?.id ? `&user_id=${encodeURIComponent(session.user.id)}` : "";
-      const res = await fetch(`/api/recommendations?media_type=${item.media_type}&media_id=${item.media_id}${uid}`);
+      const res = await fetch(`/api/recommendations?media_type=${item.media_type}&media_id=${item.media_id}`);
       if (!res.ok) continue;
-      const { results = [] } = await res.json();
+      const results = ((await res.json()).results || []).filter((r) => unwatched(item.media_type, r.id));
       if (!results.length) continue;
       const sec = makeFySection(`Because you watched <em>${escapeHtml(item.title || "this")}</em>`);
       const row = document.createElement("div");
@@ -776,7 +778,7 @@ async function loadSuggestions() {
     try {
       const res = await fetch(`/api/anime/${item.media_id}/recommendations`);
       if (!res.ok) continue;
-      const { results = [] } = await res.json();
+      const results = ((await res.json()).results || []).filter((r) => unwatched("anime", r.mal_id));
       if (!results.length) continue;
       const sec = makeFySection(`Because you watched <em>${escapeHtml(item.title || "this anime")}</em>`);
       const row = document.createElement("div");

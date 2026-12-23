@@ -48,6 +48,8 @@ REQUEST_TIMEOUT = 10
 # unreachable, and the search must not wait the full REQUEST_TIMEOUT for it:
 # (connect, read) seconds.
 JIKAN_SEARCH_TIMEOUT = (3, 4)
+SUPABASE_TIMEOUT = (3, 5)
+ACCOUNTS_UNAVAILABLE = "Accounts and lists are unavailable right now. Please try again later."
 # Public anon key — safe to hardcode (already in JS frontend)
 SUPABASE_URL  = os.getenv("SUPABASE_URL",  "https://lqlqurgthkdknxwwgygx.supabase.co")
 SUPABASE_ANON = os.getenv("SUPABASE_ANON_KEY",
@@ -500,42 +502,73 @@ def get_anime_recommendations(anime_id):
         return jsonify({"results": [], "error": "Upstream service unavailable."}), 502
 
 
+class AuthError(Exception):
+    """The caller could not be identified; carries the HTTP status to answer with."""
+
+    def __init__(self, message: str, status: int):
+        super().__init__(message)
+        self.status = status
+
+
+def current_user() -> tuple[dict, str]:
+    """Return (user, access_token) for the request's Supabase access token.
+
+    Supabase Auth validates the token, so the user id can be trusted. A user id sent in the
+    query string or body cannot, and must never be used.
+    """
+    scheme, _, token = (request.headers.get("Authorization") or "").partition(" ")
+    token = token.strip()
+    if scheme.lower() != "bearer" or not token:
+        raise AuthError("Sign in required.", 401)
+    try:
+        resp = requests.get(
+            f"{SUPABASE_URL}/auth/v1/user",
+            headers={"apikey": SUPABASE_ANON, "Authorization": f"Bearer {token}"},
+            timeout=SUPABASE_TIMEOUT,
+        )
+        if resp.status_code in (401, 403):
+            raise AuthError("Your session has expired. Please sign in again.", 401)
+        resp.raise_for_status()
+        user = resp.json()
+    except (requests.exceptions.RequestException, ValueError) as exc:
+        app.logger.error("Supabase token check failed: %s", exc)
+        raise AuthError(ACCOUNTS_UNAVAILABLE, 503) from exc
+    if not isinstance(user, dict) or not _UUID_RE.match(str(user.get("id") or "")):
+        raise AuthError("Your session has expired. Please sign in again.", 401)
+    return user, token
+
+
 @app.route("/api/recommendations")
 @limiter.limit("60 per hour")
 def get_recommendations():
-    media_type = request.args.get("media_type", "movie")
-    media_id   = request.args.get("media_id",   type=int)
-    user_id    = request.args.get("user_id",    "").strip()
-    page       = max(1, min(request.args.get("page", 1, type=int) or 1, 100))
+    """With media_id: titles similar to that one (public).
 
-    if not media_id and not user_id:
-        return jsonify({"results": [], "error": "media_id or user_id required"}), 400
-    if user_id and not _UUID_RE.match(user_id):
-        return jsonify({"results": [], "error": "Invalid user_id format."}), 400
-    if media_id and (media_id < 1 or media_id > 10_000_000):
-        return jsonify({"results": [], "error": "Invalid media_id."}), 400
+    Without media_id: picks scored from the caller's own watch history (needs an access token).
+    """
+    media_type = request.args.get("media_type", "movie")
+    media_id   = request.args.get("media_id", type=int)
+    page       = max(1, min(request.args.get("page", 1, type=int) or 1, 100))
 
     if media_type not in ("movie", "tv"):
         return jsonify({"results": [], "error": "media_type must be movie or tv"}), 400
-    if not TMDB_API_KEY:
-        return jsonify({"results": [], "error": "Missing TMDB_API_KEY."}), 503
+    if "media_id" in request.args and (media_id is None or not 1 <= media_id <= 10_000_000):
+        return jsonify({"results": [], "error": "Invalid media_id."}), 400
 
-    from backend.recommender import recommend_for_user, recommend_content_based
+    from backend import recommender
 
-    supa_url = os.getenv("SUPABASE_URL", "https://lqlqurgthkdknxwwgygx.supabase.co")
-    supa_key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ANON_KEY", "")
-
-    if user_id:
-        # Personalised path: score candidates using user history + ratings
-        results = recommend_for_user(
-            user_id, media_type, TMDB_API_KEY, supa_url, supa_key
-        )
-        # Fall back to content-based if this user has no history for the media_type
-        if not results and media_id:
-            results = recommend_content_based(media_type, media_id, TMDB_API_KEY)
+    if media_id:
+        results = recommender.recommend_content_based(media_type, media_id, TMDB_API_KEY)
     else:
-        # Anonymous path: enhanced content-based (deduped + quality-sorted)
-        results = recommend_content_based(media_type, media_id, TMDB_API_KEY)
+        try:
+            user, token = current_user()
+            results = recommender.recommend_for_user(
+                user["id"], media_type, TMDB_API_KEY, SUPABASE_URL, SUPABASE_ANON, token
+            )
+        except AuthError as exc:
+            return jsonify({"results": [], "error": str(exc)}), exc.status
+        except recommender.HistoryUnavailable as exc:
+            app.logger.error("Could not read watch history: %s", exc)
+            return jsonify({"results": [], "error": ACCOUNTS_UNAVAILABLE}), 503
 
     # Pagination shim so existing callers using page= still work
     per_page = 20
@@ -956,8 +989,6 @@ def post_comment():
     content    = (data.get("content") or "").strip()
     media_id   = data.get("media_id")
     media_type = (data.get("media_type") or "movie").strip()
-    user_id    = data.get("user_id")
-    username   = (data.get("username") or "Anonymous").strip()[:40]
 
     if media_type not in SUPPORTED_COMMENT_MEDIA_TYPES:
         return jsonify({"error": "media_type must be movie, tv, or anime"}), 400
@@ -968,31 +999,32 @@ def post_comment():
                 raise ValueError
         except (ValueError, TypeError):
             return jsonify({"error": "Invalid media_id."}), 400
-    if user_id and not _UUID_RE.match(str(user_id)):
-        return jsonify({"error": "Invalid user_id format."}), 400
-    if not content or not media_id or not user_id:
+    if not content or not media_id:
         return jsonify({"error": "Missing required fields"}), 400
     if len(content) > 1000:
         return jsonify({"error": "Comment too long (max 1000 chars)"}), 400
     if not _is_clean(content):
         return jsonify({"error": "Your comment was flagged. Please keep it respectful."}), 400
 
-    # Use the user's JWT forwarded from the browser so Supabase RLS can verify
-    # auth.uid() == user_id.  Fall back to service key if present (bypasses RLS).
-    user_jwt = (request.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
-    supa_service = os.getenv("SUPABASE_SERVICE_KEY", "")
-    bearer = user_jwt or supa_service or SUPABASE_ANON
+    # The author comes from the verified token, not the request body, and the row is written
+    # with that token so row-level security applies.
+    try:
+        user, token = current_user()
+    except AuthError as exc:
+        return jsonify({"error": str(exc)}), exc.status
+    full_name = (user.get("user_metadata") or {}).get("full_name")
+    username = str(full_name or (user.get("email") or "").split("@")[0] or "Anonymous").strip()[:40]
     try:
         resp = requests.post(
             f"{SUPABASE_URL}/rest/v1/comments",
             headers={
                 "apikey": SUPABASE_ANON,
-                "Authorization": f"Bearer {bearer}",
+                "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
                 "Prefer": "return=representation",
             },
             json={"content": content, "media_id": media_id, "media_type": media_type,
-                  "user_id": user_id, "username": username},
+                  "user_id": user["id"], "username": username},
             timeout=REQUEST_TIMEOUT,
         )
         resp.raise_for_status()
