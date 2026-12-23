@@ -36,6 +36,7 @@ No build step or lint tools. Smoke tests exist: `python -m unittest discover -s 
 All routes and business logic in one file (~900 lines). Two categories:
 
 - **Page routes** (`/`, `/browse`, `/movie/<id>`, `/tv/<id>`, `/anime/<id>`, `/person/<id>`, `/profile`) — render Jinja2 templates
+- Movie, TV and anime pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt` and `/sitemap.xml` use `SITE_URL` (optional env var).
 - **API routes** (`/api/*`) — return JSON, consumed by frontend JS
 
 Key API groups:

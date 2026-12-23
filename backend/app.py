@@ -8,6 +8,7 @@ import random
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
+from xml.sax.saxutils import escape
 import requests
 from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
@@ -45,6 +46,12 @@ _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{1,63}$")
 TMDB_API_KEY = os.getenv("TMDB_API_KEY")
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 REQUEST_TIMEOUT = 10
+# Public address, for canonical links and the sitemap. Never taken from the request's Host header.
+SITE_URL = (os.getenv("SITE_URL") or "https://watchnextai-orpin.vercel.app").rstrip("/")
+# Detail pages and the sitemap wait for the provider before responding, so give up sooner.
+PAGE_TIMEOUT = (2, 4)
+SITEMAP_CACHE_SECONDS = 6 * 3600
+SITEMAP_RETRY_SECONDS = 300    # how long a sitemap with a provider missing is reused
 # Jikan (anime) is often slow or unreachable, so pages must not wait the full REQUEST_TIMEOUT
 # for it, least of all the combined /api/search. (connect, read) seconds.
 JIKAN_TIMEOUT = (3, 5)
@@ -189,21 +196,28 @@ def jikan_get(path: str, timeout=JIKAN_TIMEOUT, **params):
     return data
 
 
-def tmdb_get(path: str, **params):
+def tmdb_get(path: str, timeout=REQUEST_TIMEOUT, **params):
+    data, err, _ = tmdb_fetch(path, timeout, **params)
+    return data, err
+
+
+def tmdb_fetch(path: str, timeout=REQUEST_TIMEOUT, **params):
+    """Like tmdb_get, but also returns the HTTP status of a rejected request (else None)."""
     if not TMDB_API_KEY:
-        return None, "Missing TMDB_API_KEY."
+        return None, "Missing TMDB_API_KEY.", None
 
     params["api_key"] = TMDB_API_KEY
     url = f"{TMDB_BASE_URL}{path}"
 
     try:
-        response = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
+        response = requests.get(url, params=params, timeout=timeout)
         response.raise_for_status()
-        return response.json(), None
+        return response.json(), None, None
     except requests.exceptions.Timeout:
-        return None, "Request timed out."
-    except requests.exceptions.RequestException:
-        return None, "Upstream service unavailable."
+        return None, "Request timed out.", None
+    except requests.exceptions.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        return None, "Upstream service unavailable.", status
 
 
 @app.route("/")
@@ -216,9 +230,66 @@ def index():
     return render_template("index.html")
 
 
+def _page_meta(path, schema_type, name, overview, image, fallback, released=None, **extra):
+    """Head tags and JSON-LD for a detail page. Values are raw; the template escapes them."""
+    url = SITE_URL + path
+    summary = " ".join((overview or "").split()) or fallback
+    if len(summary) > 160:
+        summary = summary[:157].rsplit(" ", 1)[0] + "..."
+    year = f" ({released[:4]})" if released else ""
+    date_key = "datePublished" if schema_type == "Movie" else "startDate"
+    jsonld = {"@context": "https://schema.org", "@type": schema_type, "name": name,
+              "url": url, "description": summary, "image": image,
+              date_key: released[:10] if released else None, **extra}
+    return {"title": f"{name}{year} • WatchNextAI", "name": name, "description": summary,
+            "url": url, "image": image,
+            "og_type": "video.movie" if schema_type == "Movie" else "video.tv_show",
+            "jsonld": {k: v for k, v in jsonld.items() if v}}
+
+
+def _detail_page(template, status, **context):
+    """Render a detail page. 404 and 503 pages are generic and marked noindex."""
+    response = app.make_response((render_template(template, **context), status))
+    if status == 503:
+        response.headers["Retry-After"] = "300"
+    return response
+
+
+def _tmdb_page(media_type, media_id):
+    """(status, page, seed) for a TMDB movie or show."""
+    data, err, upstream = tmdb_fetch(f"/{media_type}/{media_id}", timeout=PAGE_TIMEOUT)
+    title_key = "title" if media_type == "movie" else "name"
+    if upstream == 404:
+        return 404, None, None
+    if err or not data or not data.get(title_key):
+        return 503, None, None
+
+    name = data[title_key]
+    poster = data.get("poster_path")
+    extra = {"genre": [g["name"] for g in data.get("genres") or [] if g.get("name")]}
+    if media_type == "tv":
+        extra["numberOfSeasons"] = data.get("number_of_seasons")
+        extra["numberOfEpisodes"] = data.get("number_of_episodes")
+    page = _page_meta(
+        f"/{media_type}/{media_id}",
+        "Movie" if media_type == "movie" else "TVSeries",
+        name,
+        data.get("overview"),
+        f"https://image.tmdb.org/t/p/w780{poster}" if poster else None,
+        f"Details, cast and where to watch {name} on WatchNextAI.",
+        released=data.get("release_date" if media_type == "movie" else "first_air_date"),
+        **extra,
+    )
+    page["overview"] = data.get("overview") or "No overview available."
+    # What the page's buttons and chat read if they are used before its script has refetched.
+    seed = {title_key: name, "overview": data.get("overview"), "poster_path": poster}
+    return 200, page, seed
+
+
 @app.route("/movie/<int:movie_id>")
 def movie_detail(movie_id):
-    return render_template("movie_detail.html", movie_id=movie_id)
+    status, page, seed = _tmdb_page("movie", movie_id)
+    return _detail_page("movie_detail.html", status, movie_id=movie_id, page=page, seed=seed)
 
 
 @app.route("/api/movies")
@@ -398,7 +469,8 @@ def health():
 # TV Shows routes
 @app.route("/tv/<int:tv_id>")
 def tv_detail(tv_id):
-    return render_template("tv_detail.html", tv_id=tv_id)
+    status, page, seed = _tmdb_page("tv", tv_id)
+    return _detail_page("tv_detail.html", status, tv_id=tv_id, page=page, seed=seed)
 
 @app.route("/api/tv_shows")
 def get_tv_shows():
@@ -486,7 +558,32 @@ def get_tv_credits(tv_id):
 # Anime routes
 @app.route("/anime/<int:anime_id>")
 def anime_detail(anime_id):
-    return render_template("anime_detail.html", anime_id=anime_id)
+    status, page, seed = 503, None, None
+    try:
+        data = jikan_get(f"/anime/{anime_id}/full", timeout=JIKAN_SEARCH_TIMEOUT)
+    except JikanError as exc:
+        data, status = None, 404 if exc.status == 404 else 503
+    if data and data.get("title"):
+        name = data["title"]
+        jpg = (data.get("images") or {}).get("jpg") or {}
+        image = jpg.get("large_image_url") or jpg.get("image_url")
+        english = data.get("title_english")
+        page = _page_meta(
+            f"/anime/{anime_id}",
+            "Movie" if data.get("type") == "Movie" else "TVSeries",
+            name,
+            data.get("synopsis"),
+            image,
+            f"Details about the anime {name} on WatchNextAI.",
+            released=(data.get("aired") or {}).get("from"),
+            genre=[g["name"] for g in data.get("genres") or [] if g.get("name")],
+            alternateName=english if english != name else None,
+        )
+        page["overview"] = data.get("synopsis") or "No synopsis available."
+        seed = {"title": name, "synopsis": data.get("synopsis"),
+                "images": {"jpg": {"image_url": jpg.get("image_url"), "large_image_url": image}}}
+        status = 200
+    return _detail_page("anime_detail.html", status, anime_id=anime_id, page=page, seed=seed)
 
 @app.route("/api/anime")
 def get_anime():
@@ -901,6 +998,81 @@ def schedule_checkin_email():
 
 
 # ── Person / Cast pages ────────────────────────────────────────────────────────
+
+# ── robots.txt and sitemap.xml ────────────────────────────────────────────────
+
+_SITEMAP_PAGES = ("/", "/browse", "/privacy", "/terms")
+_SITEMAP_TMDB_LISTS = (
+    ("movie", "/trending/movie/week", 1), ("movie", "/movie/popular", 1),
+    ("movie", "/movie/popular", 2), ("movie", "/movie/top_rated", 1),
+    ("tv", "/trending/tv/week", 1), ("tv", "/tv/popular", 1),
+    ("tv", "/tv/popular", 2), ("tv", "/tv/top_rated", 1),
+)
+_sitemap_cache = None  # (expires, xml, complete); per process, like the Jikan cache
+
+
+def reset_sitemap_cache():
+    global _sitemap_cache
+    _sitemap_cache = None
+
+
+def _sitemap_tmdb_paths(source):
+    media_type, path, page = source
+    data, _ = tmdb_get(path, timeout=PAGE_TIMEOUT, page=page)
+    return [f"/{media_type}/{item['id']}" for item in (data or {}).get("results", [])
+            if isinstance(item.get("id"), int)]
+
+
+def _sitemap_anime_paths():
+    try:
+        data = jikan_get("/top/anime", timeout=JIKAN_SEARCH_TIMEOUT, page=1) or []
+    except JikanError:
+        return []
+    return [f"/anime/{item['mal_id']}" for item in data if isinstance(item.get("mal_id"), int)]
+
+
+def _build_sitemap():
+    """Return (xml, complete); complete is False when any provider list was missing."""
+    with ThreadPoolExecutor(max_workers=9) as executor:
+        anime = executor.submit(_sitemap_anime_paths)
+        lists = list(executor.map(_sitemap_tmdb_paths, _SITEMAP_TMDB_LISTS))
+        lists.append(anime.result())
+    paths = dict.fromkeys([*_SITEMAP_PAGES, *(path for paths in lists for path in paths)])
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+           + "".join(f"<url><loc>{escape(SITE_URL + path)}</loc></url>\n" for path in paths)
+           + "</urlset>\n")
+    return xml, all(lists)
+
+
+@app.route("/sitemap.xml")
+@limiter.exempt
+def sitemap():
+    global _sitemap_cache
+    now = time.monotonic()
+    cached = _sitemap_cache
+    if not cached or now >= cached[0]:
+        xml, complete = _build_sitemap()
+        if complete:
+            cached = (now + SITEMAP_CACHE_SECONDS, xml, True)
+        elif cached and cached[2]:
+            # Keep the last full copy rather than shrink it during an outage.
+            cached = (now + SITEMAP_RETRY_SECONDS, cached[1], True)
+        else:
+            cached = (now + SITEMAP_RETRY_SECONDS, xml, False)
+        _sitemap_cache = cached
+    ttl = max(int(cached[0] - now), 0)
+    return app.response_class(cached[1], mimetype="application/xml",
+                              headers={"Cache-Control": f"public, max-age=0, s-maxage={ttl}"})
+
+
+@app.route("/robots.txt")
+@limiter.exempt
+def robots():
+    # /api/ stays crawlable: search engines run the page scripts, which call it.
+    return app.response_class(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
+                              mimetype="text/plain")
+
 
 @app.route("/person/<int:person_id>")
 def person_detail(person_id):
