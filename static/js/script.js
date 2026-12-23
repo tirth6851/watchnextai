@@ -253,7 +253,7 @@ function renderMovieCard(movie) {
 
   const posterPath = movie.poster_path
     ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
-    : "https://via.placeholder.com/500x750?text=No+Image";
+    : POSTER_PLACEHOLDER;
 
   const rating = movie.vote_average ? movie.vote_average.toFixed(1) : "0.0";
   const releaseYear = movie.release_date ? movie.release_date.slice(0, 4) : "TBA";
@@ -286,7 +286,7 @@ function renderTvCard(show) {
 
   const posterPath = show.poster_path
     ? `https://image.tmdb.org/t/p/w500${show.poster_path}`
-    : "https://via.placeholder.com/500x750?text=No+Image";
+    : POSTER_PLACEHOLDER;
 
   const rating = show.vote_average ? show.vote_average.toFixed(1) : "0.0";
   const year = show.first_air_date ? show.first_air_date.slice(0, 4) : "TBA";
@@ -317,7 +317,7 @@ function renderAnimeCard(anime) {
   card.className = "card movie-card";
   card.dataset.title = (anime.title || "").toLowerCase();
 
-  const imageUrl = anime.images?.jpg?.image_url || "https://via.placeholder.com/500x750?text=No+Image";
+  const imageUrl = anime.images?.jpg?.image_url || POSTER_PLACEHOLDER;
   const rating = anime.score ? anime.score.toFixed(1) : "N/A";
   const year = anime.aired?.from ? anime.aired.from.slice(0, 4) : "TBA";
   const badge = state.isGlobalSearch ? `<span class="card-type-badge card-type-badge--anime">Anime</span>` : "";
@@ -649,7 +649,7 @@ function selectGenre(genreId) {
 
 function _fyPosterUrl(item) {
   const p = item.poster_path;
-  if (!p) return "https://via.placeholder.com/280x420?text=No+Image";
+  if (!p) return POSTER_PLACEHOLDER;
   if (p.startsWith("http")) return p;
   return `https://image.tmdb.org/t/p/w342${p}`;
 }
@@ -682,8 +682,8 @@ function makeRecCard(r, mediaType) {
   a.href = mediaType === "anime" ? `/anime/${r.mal_id}` : `/${mediaType}/${r.id}`;
   const title = r.title || r.name || "Untitled";
   const poster = mediaType === "anime"
-    ? (r.images?.jpg?.image_url || "https://via.placeholder.com/130x190")
-    : (r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : "https://via.placeholder.com/130x190");
+    ? (r.images?.jpg?.image_url || POSTER_PLACEHOLDER)
+    : (r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : POSTER_PLACEHOLDER);
   a.innerHTML = `<img src="${escapeHtml(poster)}" alt="${escapeHtml(title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(title)}</div>`;
   return a;
 }
@@ -941,7 +941,7 @@ function showDropdown(results, query) {
       a.href = `/person/${item.id}`;
       const thumb = item.profile_path
         ? `https://image.tmdb.org/t/p/w92${item.profile_path}`
-        : "https://via.placeholder.com/34x50?text=?";
+        : PERSON_PLACEHOLDER;
       a.innerHTML = `
         <img class="search-dropdown-thumb search-dropdown-thumb--round" src="${escapeHtml(thumb)}" alt="${escapeHtml(item.title)}" loading="lazy" />
         <div class="search-dropdown-info">
@@ -953,7 +953,7 @@ function showDropdown(results, query) {
       a.href = `/${item.media_type}/${item.id}`;
       const thumb = item.poster_path
         ? `https://image.tmdb.org/t/p/w92${item.poster_path}`
-        : "https://via.placeholder.com/34x50?text=?";
+        : POSTER_PLACEHOLDER;
       const badgeCls = `sdb--${item.media_type}`;
       const typeLabel = item.media_type === "tv" ? "TV Show" : "Movie";
       a.innerHTML = `

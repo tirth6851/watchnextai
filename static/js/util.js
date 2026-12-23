@@ -11,3 +11,6 @@ function escapeHtml(value) {
 function safeUrl(url) {
   return /^https?:\/\//i.test(url || "") ? url : "#";
 }
+
+const POSTER_PLACEHOLDER = "/static/images/poster-placeholder.svg";
+const PERSON_PLACEHOLDER = "/static/images/person-placeholder.svg";

@@ -365,7 +365,7 @@
 
         function displayAnime(anime) {
             const imgUrl = anime.images?.jpg?.large_image_url || anime.images?.jpg?.image_url;
-            document.getElementById('posterImg').src  = imgUrl || 'https://via.placeholder.com/500x750?text=No+Image';
+            document.getElementById('posterImg').src  = imgUrl || POSTER_PLACEHOLDER;
             document.getElementById('posterImg').alt  = anime.title;
             setDynamicBg(imgUrl || null);
             document.getElementById('animeTitle').textContent = anime.title || 'Untitled';
@@ -394,7 +394,7 @@
                     const a = document.createElement('a');
                     a.className = 'more-like-card';
                     a.href = `/anime/${item.mal_id}`;
-                    a.innerHTML = `<img src="${escapeHtml(item.images?.jpg?.image_url || 'https://via.placeholder.com/130x190')}" alt="${escapeHtml(item.title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(item.title||'Untitled')}</div>`;
+                    a.innerHTML = `<img src="${escapeHtml(item.images?.jpg?.image_url || POSTER_PLACEHOLDER)}" alt="${escapeHtml(item.title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(item.title||'Untitled')}</div>`;
                     grid.appendChild(a);
                 });
                 document.getElementById('moreLikeSection').style.display = 'block';

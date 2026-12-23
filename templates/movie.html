@@ -34,7 +34,7 @@
       <div class="detail-poster">
         <img
           class="poster big"
-          src="{% if movie.poster_path %}https://image.tmdb.org/t/p/w500{{ movie.poster_path }}{% else %}https://via.placeholder.com/500x750?text=No+Image{% endif %}"
+          src="{% if movie.poster_path %}https://image.tmdb.org/t/p/w500{{ movie.poster_path }}{% else %}{{ url_for('static', filename='images/poster-placeholder.svg') }}{% endif %}"
           alt="{{ movie.title }}"
         />
       </div>

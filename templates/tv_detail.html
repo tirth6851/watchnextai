@@ -384,7 +384,7 @@
             const posterUrl = show.poster_path
                 ? `https://image.tmdb.org/t/p/w780${show.poster_path}`
                 : null;
-            document.getElementById('posterImg').src = posterUrl || 'https://via.placeholder.com/500x750?text=No+Image';
+            document.getElementById('posterImg').src = posterUrl || POSTER_PLACEHOLDER;
             document.getElementById('posterImg').alt = show.name;
             setDynamicBg(posterUrl);
             document.getElementById('showTitle').textContent = show.name || 'Untitled';
@@ -412,7 +412,7 @@
                 cast.forEach(m => {
                     const img = m.profile_path
                         ? `https://image.tmdb.org/t/p/w185${m.profile_path}`
-                        : 'https://via.placeholder.com/72x72?text=?';
+                        : PERSON_PLACEHOLDER;
                     const el = document.createElement('a');
                     el.className = 'cast-card';
                     el.href = m.id ? `/person/${m.id}` : '#';
@@ -435,7 +435,7 @@
                     const a = document.createElement('a');
                     a.className = 'more-like-card';
                     a.href = `/tv/${item.id}`;
-                    a.innerHTML = `<img src="${item.poster_path ? 'https://image.tmdb.org/t/p/w342'+item.poster_path : 'https://via.placeholder.com/130x190'}" alt="${escapeHtml(item.name)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(item.name||'Untitled')}</div>`;
+                    a.innerHTML = `<img src="${item.poster_path ? 'https://image.tmdb.org/t/p/w342'+item.poster_path : POSTER_PLACEHOLDER}" alt="${escapeHtml(item.name)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(item.name||'Untitled')}</div>`;
                     grid.appendChild(a);
                 });
                 document.getElementById('moreLikeSection').style.display = 'block';

@@ -158,7 +158,7 @@
                         a.href = _mediaUrl(c);
                         const poster = c.poster_path
                             ? `https://image.tmdb.org/t/p/w185${c.poster_path}`
-                            : 'https://via.placeholder.com/115x172?text=No+Image';
+                            : POSTER_PLACEHOLDER;
                         const title = c.title || c.name || 'Untitled';
                         const year = (c.release_date || c.first_air_date || '').slice(0,4);
                         const role = c.character || c.job || '';

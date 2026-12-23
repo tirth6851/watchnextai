@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450" width="300" height="450">
+  <rect width="300" height="450" fill="#1b2230"/>
+  <g fill="none" stroke="#7c879b" stroke-width="6" stroke-linejoin="round">
+    <rect x="95" y="165" width="110" height="80"/>
+    <path d="M115 165v80M185 165v80M95 192h20M95 218h20M185 192h20M185 218h20"/>
+  </g>
+  <text x="150" y="290" fill="#a3adbf" font-family="sans-serif" font-size="20" text-anchor="middle">No image</text>
+</svg>

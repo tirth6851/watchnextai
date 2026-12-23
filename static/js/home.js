@@ -43,7 +43,7 @@ document.getElementById("heroSearchInput")?.addEventListener("keydown", (e) => {
 function makeMovieCard(movie) {
   const poster = movie.poster_path
     ? `https://image.tmdb.org/t/p/w342${movie.poster_path}`
-    : "https://via.placeholder.com/342x513?text=No+Image";
+    : POSTER_PLACEHOLDER;
   const rating = movie.vote_average ? movie.vote_average.toFixed(1) : "—";
   const year = movie.release_date ? movie.release_date.slice(0, 4) : "";
   const card = document.createElement("a");
@@ -63,7 +63,7 @@ function makeMovieCard(movie) {
 function makeTvCard(show) {
   const poster = show.poster_path
     ? `https://image.tmdb.org/t/p/w342${show.poster_path}`
-    : "https://via.placeholder.com/342x513?text=No+Image";
+    : POSTER_PLACEHOLDER;
   const rating = show.vote_average ? show.vote_average.toFixed(1) : "—";
   const year = show.first_air_date ? show.first_air_date.slice(0, 4) : "";
   const card = document.createElement("a");
@@ -81,7 +81,7 @@ function makeTvCard(show) {
 }
 
 function makeAnimeCard(anime) {
-  const poster = anime.images?.jpg?.image_url || "https://via.placeholder.com/342x513?text=No+Image";
+  const poster = anime.images?.jpg?.image_url || POSTER_PLACEHOLDER;
   const rating = anime.score ? anime.score.toFixed(1) : "—";
   const year = anime.aired?.from ? anime.aired.from.slice(0, 4) : "";
   const card = document.createElement("a");

@@ -373,7 +373,7 @@
             if (!card) return;
             if (!item) { card.style.visibility = 'hidden'; return; }
             card.style.visibility = '';
-            card.querySelector('img').src = _itemPoster(item) || 'https://via.placeholder.com/320x300?text=No+Image';
+            card.querySelector('img').src = _itemPoster(item) || POSTER_PLACEHOLDER;
             card.querySelector('.ob-card-title').textContent = _itemTitle(item);
             card.querySelector('.ob-card-meta').textContent  = _itemMeta(item);
         }

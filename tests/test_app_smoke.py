@@ -27,6 +27,14 @@ class AppSmokeTests(unittest.TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
 
+    def test_placeholders_are_local(self):
+        for name in ("poster", "person"):
+            with self.client.get(f"/static/images/{name}-placeholder.svg") as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("image/svg+xml", response.content_type)
+        for path in ("/", "/browse", "/movie/1", "/tv/1", "/anime/1", "/person/1", "/profile", "/onboarding"):
+            self.assertNotIn("via.placeholder.com", self.client.get(path).get_data(as_text=True))
+
     def test_recommendations_reject_missing_tmdb_key(self):
         with patch("backend.app.TMDB_API_KEY", None):
             response = self.client.get("/api/recommendations?media_type=movie&media_id=1")

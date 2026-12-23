@@ -187,7 +187,7 @@
 
         function _posterUrl(item) {
             const p = item.poster_path;
-            if (!p) return 'https://via.placeholder.com/500x750?text=No+Image';
+            if (!p) return POSTER_PLACEHOLDER;
             if (p.startsWith('http')) return p;
             return `https://image.tmdb.org/t/p/w500${p}`;
         }
