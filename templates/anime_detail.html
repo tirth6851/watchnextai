@@ -224,6 +224,7 @@
     <div class="toast" id="toast" role="status"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.3/dist/umd/supabase.min.js"></script>
+    <script src="{{ url_for('static', filename='js/util.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth-modal.js') }}"></script>
@@ -329,8 +330,9 @@
         async function loadAnimeDetails() {
             try {
                 const res = await fetch(`/api/anime/${animeId}`);
-                if (!res.ok) throw new Error();
-                animeData = await res.json();
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(body.error);
+                animeData = body;
                 displayAnime(animeData);
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('animeContent').style.display = 'block';
@@ -340,14 +342,14 @@
                 if (streaming.length) {
                     const list = document.getElementById('providersList');
                     list.innerHTML = streaming.map(s =>
-                        `<a class="provider-chip" href="${s.url}" target="_blank" rel="noopener">${s.name}</a>`
+                        `<a class="provider-chip" href="${escapeHtml(safeUrl(s.url))}" target="_blank" rel="noopener">${escapeHtml(s.name)}</a>`
                     ).join('');
                     document.getElementById('providersSection').style.display = 'block';
                 }
-            } catch {
+            } catch (e) {
                 document.getElementById('loading').style.display = 'none';
                 document.getElementById('error').style.display = 'block';
-                document.getElementById('error').textContent = 'Failed to load anime details. Please try again.';
+                document.getElementById('error').textContent = e.message || 'Failed to load anime details. Please try again.';
             }
         }
 
@@ -363,7 +365,7 @@
 
         function displayAnime(anime) {
             const imgUrl = anime.images?.jpg?.large_image_url || anime.images?.jpg?.image_url;
-            document.getElementById('posterImg').src  = imgUrl || 'https://via.placeholder.com/500x750?text=No+Image';
+            document.getElementById('posterImg').src  = imgUrl || POSTER_PLACEHOLDER;
             document.getElementById('posterImg').alt  = anime.title;
             setDynamicBg(imgUrl || null);
             document.getElementById('animeTitle').textContent = anime.title || 'Untitled';
@@ -372,11 +374,11 @@
                 sub.textContent = anime.title_english; sub.style.display = 'block';
             }
             let html = '';
-            if (anime.score)             html += `<span class="chip">⭐ ${anime.score}</span>`;
+            if (anime.score)             html += `<span class="chip">⭐ ${escapeHtml(anime.score)}</span>`;
             if (anime.aired?.from)       html += `<span class="chip">${anime.aired.from.slice(0,4)}</span>`;
-            if (anime.episodes)          html += `<span class="chip">${anime.episodes} episodes</span>`;
-            if (anime.status)            html += `<span class="chip">${anime.status}</span>`;
-            if (anime.genres?.length)    html += `<span class="chip">${anime.genres.map(g=>g.name).join(', ')}</span>`;
+            if (anime.episodes)          html += `<span class="chip">${escapeHtml(anime.episodes)} episodes</span>`;
+            if (anime.status)            html += `<span class="chip">${escapeHtml(anime.status)}</span>`;
+            if (anime.genres?.length)    html += `<span class="chip">${escapeHtml(anime.genres.map(g=>g.name).join(', '))}</span>`;
             document.getElementById('animeStats').innerHTML = html;
             document.getElementById('animeSynopsis').textContent = anime.synopsis || 'No synopsis available.';
         }
@@ -392,7 +394,7 @@
                     const a = document.createElement('a');
                     a.className = 'more-like-card';
                     a.href = `/anime/${item.mal_id}`;
-                    a.innerHTML = `<img src="${item.images?.jpg?.image_url || 'https://via.placeholder.com/130x190'}" alt="${item.title||''}" loading="lazy"><div class="more-like-card-title">${item.title||'Untitled'}</div>`;
+                    a.innerHTML = `<img src="${escapeHtml(item.images?.jpg?.image_url || POSTER_PLACEHOLDER)}" alt="${escapeHtml(item.title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(item.title||'Untitled')}</div>`;
                     grid.appendChild(a);
                 });
                 document.getElementById('moreLikeSection').style.display = 'block';
@@ -419,9 +421,9 @@
                     method: 'POST', headers: {'Content-Type':'application/json'},
                     body: JSON.stringify({ movie_title: animeData.title, movie_overview: animeData.synopsis, message })
                 });
-                const data = await res.json();
-                addChatMessage(data.response || 'No response.', 'bot');
-            } catch { addChatMessage('Sorry, an error occurred.', 'bot'); }
+                const data = await res.json().catch(() => ({}));
+                addChatMessage((res.ok && data.response) || data.error || 'Chat is unavailable right now. Please try again later.', 'bot');
+            } catch { addChatMessage('Could not reach chat. Check your connection and try again.', 'bot'); }
             finally { sendBtn.disabled = false; }
         }
         function addChatMessage(text, sender) {

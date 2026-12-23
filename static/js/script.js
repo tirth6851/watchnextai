@@ -29,7 +29,7 @@ function genreTagsHtml(genreIds, mediaType) {
   const map = genreMap[mediaType] || {};
   if (!genreIds || !genreIds.length) return "";
   const tags = genreIds.slice(0, 3)
-    .map((id) => map[id] ? `<button class="card-genre-tag" data-gid="${id}" data-type="${mediaType}" onclick="handleGenreTagClick(event)">${map[id]}</button>` : "")
+    .map((id) => map[id] ? `<button class="card-genre-tag" data-gid="${id}" data-type="${mediaType}" onclick="handleGenreTagClick(event)">${escapeHtml(map[id])}</button>` : "")
     .join("");
   return tags ? `<div class="card-genres">${tags}</div>` : "";
 }
@@ -37,7 +37,7 @@ function genreTagsHtml(genreIds, mediaType) {
 function animeGenreTagsHtml(genres) {
   if (!genres || !genres.length) return "";
   const tags = genres.slice(0, 3)
-    .map((g) => `<span class="card-genre-tag">${g.name}</span>`)
+    .map((g) => `<span class="card-genre-tag">${escapeHtml(g.name)}</span>`)
     .join("");
   return tags ? `<div class="card-genres">${tags}</div>` : "";
 }
@@ -253,7 +253,7 @@ function renderMovieCard(movie) {
 
   const posterPath = movie.poster_path
     ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
-    : "https://via.placeholder.com/500x750?text=No+Image";
+    : POSTER_PLACEHOLDER;
 
   const rating = movie.vote_average ? movie.vote_average.toFixed(1) : "0.0";
   const releaseYear = movie.release_date ? movie.release_date.slice(0, 4) : "TBA";
@@ -264,10 +264,10 @@ function renderMovieCard(movie) {
     <div class="card-glare"></div>
     ${badge}
     <a class="card-link" href="/movie/${movie.id}">
-      <img class="poster" src="${posterPath}" alt="${movie.title || "Movie"}" loading="lazy" />
+      <img class="poster" src="${posterPath}" alt="${escapeHtml(movie.title || "Movie")}" loading="lazy" />
     </a>
     <div class="card-meta">
-      <h3 class="card-title">${movie.title || "Untitled"}</h3>
+      <h3 class="card-title">${escapeHtml(movie.title || "Untitled")}</h3>
       <div class="card-sub">
         <span class="rating">⭐ ${rating}</span>
         <span class="release">${releaseYear}</span>
@@ -286,7 +286,7 @@ function renderTvCard(show) {
 
   const posterPath = show.poster_path
     ? `https://image.tmdb.org/t/p/w500${show.poster_path}`
-    : "https://via.placeholder.com/500x750?text=No+Image";
+    : POSTER_PLACEHOLDER;
 
   const rating = show.vote_average ? show.vote_average.toFixed(1) : "0.0";
   const year = show.first_air_date ? show.first_air_date.slice(0, 4) : "TBA";
@@ -297,10 +297,10 @@ function renderTvCard(show) {
     <div class="card-glare"></div>
     ${badge}
     <a class="card-link" href="/tv/${show.id}">
-      <img class="poster" src="${posterPath}" alt="${show.name || "Show"}" loading="lazy" />
+      <img class="poster" src="${posterPath}" alt="${escapeHtml(show.name || "Show")}" loading="lazy" />
     </a>
     <div class="card-meta">
-      <h3 class="card-title">${show.name || "Untitled"}</h3>
+      <h3 class="card-title">${escapeHtml(show.name || "Untitled")}</h3>
       <div class="card-sub">
         <span class="rating">⭐ ${rating}</span>
         <span class="release">${year}</span>
@@ -317,7 +317,7 @@ function renderAnimeCard(anime) {
   card.className = "card movie-card";
   card.dataset.title = (anime.title || "").toLowerCase();
 
-  const imageUrl = anime.images?.jpg?.image_url || "https://via.placeholder.com/500x750?text=No+Image";
+  const imageUrl = anime.images?.jpg?.image_url || POSTER_PLACEHOLDER;
   const rating = anime.score ? anime.score.toFixed(1) : "N/A";
   const year = anime.aired?.from ? anime.aired.from.slice(0, 4) : "TBA";
   const badge = state.isGlobalSearch ? `<span class="card-type-badge card-type-badge--anime">Anime</span>` : "";
@@ -327,10 +327,10 @@ function renderAnimeCard(anime) {
     <div class="card-glare"></div>
     ${badge}
     <a class="card-link" href="/anime/${anime.mal_id}">
-      <img class="poster" src="${imageUrl}" alt="${anime.title || "Anime"}" loading="lazy" />
+      <img class="poster" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(anime.title || "Anime")}" loading="lazy" />
     </a>
     <div class="card-meta">
-      <h3 class="card-title">${anime.title || "Untitled"}</h3>
+      <h3 class="card-title">${escapeHtml(anime.title || "Untitled")}</h3>
       <div class="card-sub">
         <span class="rating">⭐ ${rating}</span>
         <span class="release">${year}</span>
@@ -498,11 +498,14 @@ async function loadContent({ page, replace = false } = {}) {
     // A superseded or aborted load must not touch the UI or state of the newer one.
     if (error.name === "AbortError" || isStale()) return;
     state.hasMore = false;
+    // Do not leave the previous tab's cards under the new heading.
+    if (replace) container.innerHTML = "";
     if (loading) {
-      loading.textContent = "Could not load content. Please try again.";
+      loading.textContent = state.currentContentType === "anime" && !state.isGlobalSearch && error.message
+        ? error.message
+        : "Could not load content. Please try again.";
       loading.style.display = "block";
     }
-    showToast(error.message || "Could not load content.", "error");
   } finally {
     if (!isStale()) {
       state.isLoading = false;
@@ -646,7 +649,7 @@ function selectGenre(genreId) {
 
 function _fyPosterUrl(item) {
   const p = item.poster_path;
-  if (!p) return "https://via.placeholder.com/280x420?text=No+Image";
+  if (!p) return POSTER_PLACEHOLDER;
   if (p.startsWith("http")) return p;
   return `https://image.tmdb.org/t/p/w342${p}`;
 }
@@ -663,11 +666,11 @@ function makeFyCard(item) {
   a.href = _fyDetailUrl(item);
   const typeLabel = item.media_type === "tv" ? "TV" : item.media_type === "anime" ? "Anime" : "Movie";
   a.innerHTML = `
-    <img src="${_fyPosterUrl(item)}" alt="${item.title || ""}" loading="lazy" />
+    <img src="${escapeHtml(_fyPosterUrl(item))}" alt="${escapeHtml(item.title)}" loading="lazy" />
     <div class="foryou-card-info">
-      <div class="foryou-card-title">${item.title || "Untitled"}</div>
+      <div class="foryou-card-title">${escapeHtml(item.title || "Untitled")}</div>
       <div class="foryou-card-meta">
-        <span class="foryou-type-badge ${item.media_type}">${typeLabel}</span>
+        <span class="foryou-type-badge ${escapeHtml(item.media_type)}">${typeLabel}</span>
       </div>
     </div>`;
   return a;
@@ -679,9 +682,9 @@ function makeRecCard(r, mediaType) {
   a.href = mediaType === "anime" ? `/anime/${r.mal_id}` : `/${mediaType}/${r.id}`;
   const title = r.title || r.name || "Untitled";
   const poster = mediaType === "anime"
-    ? (r.images?.jpg?.image_url || "https://via.placeholder.com/130x190")
-    : (r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : "https://via.placeholder.com/130x190");
-  a.innerHTML = `<img src="${poster}" alt="${title}" loading="lazy"><div class="more-like-card-title">${title}</div>`;
+    ? (r.images?.jpg?.image_url || POSTER_PLACEHOLDER)
+    : (r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : POSTER_PLACEHOLDER);
+  a.innerHTML = `<img src="${escapeHtml(poster)}" alt="${escapeHtml(title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(title)}</div>`;
   return a;
 }
 
@@ -709,6 +712,14 @@ async function loadSuggestions() {
 
   // Check auth
   const session = await (typeof checkAuth === "function" ? checkAuth() : Promise.resolve(null));
+  const showUnavailable = () => {
+    const message = document.createElement("p");
+    message.className = "foryou-empty";
+    message.textContent = ACCOUNTS_UNAVAILABLE;
+    content.replaceChildren(message);
+    if (loadingEl) loadingEl.style.display = "none";
+  };
+  if (!session && accountsDown) return showUnavailable();
   if (!session) {
     content.innerHTML = `<div class="foryou-page"><div class="foryou-empty"><div class="foryou-empty-icon">🔒</div><h3>Sign in to see your picks</h3><p>We'll personalise suggestions based on your watchlist and watch history.</p><button class="pill-btn" onclick="openAuthModal()" style="background:var(--accent);color:white;border-color:var(--accent);">Sign In</button></div></div>`;
     if (loadingEl) loadingEl.style.display = "none";
@@ -722,6 +733,7 @@ async function loadSuggestions() {
       (typeof getWatchlist === "function" ? getWatchlist() : Promise.resolve({ success: false })),
       (typeof getWatched   === "function" ? getWatched()   : Promise.resolve({ success: false })),
     ]);
+    if (!wl.success && !wd.success) return showUnavailable();
     watchlistItems = wl.success ? (wl.data || []) : [];
     watchedItems   = wd.success ? (wd.data || []) : [];
   } catch {}
@@ -739,7 +751,7 @@ async function loadSuggestions() {
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const hero = document.createElement("div");
   hero.className = "foryou-hero";
-  hero.innerHTML = `<h2>✨ ${greet}, ${name}!</h2><p>Here's everything lined up for you — your queue and picks we think you'll love.</p>`;
+  hero.innerHTML = `<h2>✨ ${greet}, ${escapeHtml(name)}!</h2><p>Here's everything lined up for you — your queue and picks we think you'll love.</p>`;
   page.appendChild(hero);
 
   // ---- Watchlist section ----
@@ -753,17 +765,19 @@ async function loadSuggestions() {
   }
 
   // ---- Recommendation rows from watch history ----
-  const recentNonAnime = watchedItems.filter((i) => i.media_type !== "anime").slice(-4).reverse();
-  const recentAnime    = watchedItems.filter((i) => i.media_type === "anime").slice(-2).reverse();
+  // getWatched() returns the newest first. Each row holds titles similar to that one item.
+  const recentNonAnime = watchedItems.filter((i) => i.media_type !== "anime").slice(0, 4);
+  const recentAnime    = watchedItems.filter((i) => i.media_type === "anime").slice(0, 2);
+  const watchedKeys    = new Set(watchedItems.map((i) => `${i.media_type}:${i.media_id}`));
+  const unwatched      = (type, id) => !watchedKeys.has(`${type}:${id}`);
 
   for (const item of recentNonAnime) {
     try {
-      const uid = session?.user?.id ? `&user_id=${encodeURIComponent(session.user.id)}` : "";
-      const res = await fetch(`/api/recommendations?media_type=${item.media_type}&media_id=${item.media_id}${uid}`);
+      const res = await fetch(`/api/recommendations?media_type=${item.media_type}&media_id=${item.media_id}`);
       if (!res.ok) continue;
-      const { results = [] } = await res.json();
+      const results = ((await res.json()).results || []).filter((r) => unwatched(item.media_type, r.id));
       if (!results.length) continue;
-      const sec = makeFySection(`Because you watched <em>${item.title || "this"}</em>`);
+      const sec = makeFySection(`Because you watched <em>${escapeHtml(item.title || "this")}</em>`);
       const row = document.createElement("div");
       row.className = "more-like-grid";
       results.slice(0, 12).forEach((r) => row.appendChild(makeRecCard(r, item.media_type)));
@@ -776,9 +790,9 @@ async function loadSuggestions() {
     try {
       const res = await fetch(`/api/anime/${item.media_id}/recommendations`);
       if (!res.ok) continue;
-      const { results = [] } = await res.json();
+      const results = ((await res.json()).results || []).filter((r) => unwatched("anime", r.mal_id));
       if (!results.length) continue;
-      const sec = makeFySection(`Because you watched <em>${item.title || "this anime"}</em>`);
+      const sec = makeFySection(`Because you watched <em>${escapeHtml(item.title || "this anime")}</em>`);
       const row = document.createElement("div");
       row.className = "more-like-grid";
       results.forEach((r) => row.appendChild(makeRecCard(r, "anime")));
@@ -912,7 +926,10 @@ function showDropdown(results, query) {
   if (similarity < 0.6 && topTitle.length > 0 && q.length >= 3) {
     const hint = document.createElement("div");
     hint.className = "search-spell-hint";
-    hint.innerHTML = `Did you mean: <strong onclick="useSpellSuggestion('${results[0].title.replace(/'/g, "\\'")}')">${results[0].title}</strong>?`;
+    const suggestion = document.createElement("strong");
+    suggestion.textContent = results[0].title;
+    suggestion.addEventListener("click", () => useSpellSuggestion(results[0].title));
+    hint.append("Did you mean: ", suggestion, "?");
     searchDropdown.appendChild(hint);
   }
 
@@ -924,26 +941,26 @@ function showDropdown(results, query) {
       a.href = `/person/${item.id}`;
       const thumb = item.profile_path
         ? `https://image.tmdb.org/t/p/w92${item.profile_path}`
-        : "https://via.placeholder.com/34x50?text=?";
+        : PERSON_PLACEHOLDER;
       a.innerHTML = `
-        <img class="search-dropdown-thumb search-dropdown-thumb--round" src="${thumb}" alt="${item.title || ""}" loading="lazy" />
+        <img class="search-dropdown-thumb search-dropdown-thumb--round" src="${escapeHtml(thumb)}" alt="${escapeHtml(item.title)}" loading="lazy" />
         <div class="search-dropdown-info">
-          <div class="search-dropdown-title">${item.title || "Unknown"}</div>
-          <div class="search-dropdown-sub">${item.known_for || "Actor / Director"}</div>
+          <div class="search-dropdown-title">${escapeHtml(item.title || "Unknown")}</div>
+          <div class="search-dropdown-sub">${escapeHtml(item.known_for || "Actor / Director")}</div>
         </div>
         <span class="search-dropdown-badge sdb--person">Person</span>`;
     } else {
       a.href = `/${item.media_type}/${item.id}`;
       const thumb = item.poster_path
         ? `https://image.tmdb.org/t/p/w92${item.poster_path}`
-        : "https://via.placeholder.com/34x50?text=?";
+        : POSTER_PLACEHOLDER;
       const badgeCls = `sdb--${item.media_type}`;
       const typeLabel = item.media_type === "tv" ? "TV Show" : "Movie";
       a.innerHTML = `
-        <img class="search-dropdown-thumb" src="${thumb}" alt="${item.title || ""}" loading="lazy" />
+        <img class="search-dropdown-thumb" src="${escapeHtml(thumb)}" alt="${escapeHtml(item.title)}" loading="lazy" />
         <div class="search-dropdown-info">
-          <div class="search-dropdown-title">${item.title || "Untitled"}</div>
-          <div class="search-dropdown-sub">${item.year || "—"}</div>
+          <div class="search-dropdown-title">${escapeHtml(item.title || "Untitled")}</div>
+          <div class="search-dropdown-sub">${escapeHtml(item.year || "—")}</div>
         </div>
         <span class="search-dropdown-badge ${badgeCls}">${typeLabel}</span>`;
     }

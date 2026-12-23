@@ -3,6 +3,7 @@ import os
 import re
 import smtplib
 import threading
+import time
 import random
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -44,10 +45,16 @@ _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{1,63}$")
 TMDB_API_KEY = os.getenv("TMDB_API_KEY")
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 REQUEST_TIMEOUT = 10
-# Anime is a best-effort extra in the combined /api/search. Jikan is often slow or
-# unreachable, and the search must not wait the full REQUEST_TIMEOUT for it:
-# (connect, read) seconds.
+# Jikan (anime) is often slow or unreachable, so pages must not wait the full REQUEST_TIMEOUT
+# for it, least of all the combined /api/search. (connect, read) seconds.
+JIKAN_TIMEOUT = (3, 5)
 JIKAN_SEARCH_TIMEOUT = (3, 4)
+JIKAN_CACHE_SECONDS = 600      # how long a good answer is reused
+JIKAN_COOLDOWN_SECONDS = 60    # after an outage, how long to answer without calling Jikan
+JIKAN_CACHE_MAX = 256
+ANIME_UNAVAILABLE = "Anime listings are unavailable right now. Please try again in a few minutes."
+SUPABASE_TIMEOUT = (3, 5)
+ACCOUNTS_UNAVAILABLE = "Accounts and lists are unavailable right now. Please try again later."
 # Public anon key — safe to hardcode (already in JS frontend)
 SUPABASE_URL  = os.getenv("SUPABASE_URL",  "https://lqlqurgthkdknxwwgygx.supabase.co")
 SUPABASE_ANON = os.getenv("SUPABASE_ANON_KEY",
@@ -56,11 +63,14 @@ SUPABASE_ANON = os.getenv("SUPABASE_ANON_KEY",
     "4cCI6MjA4NjUyNTM0N30.OzS9coMZ3YJc9lumZWrIo5aQS2zT0YHHu3I1rKDoioI"
 )
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+# Groq retires models regularly, so the model can be changed without a code change.
+GROQ_MODEL = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
+CHAT_UNAVAILABLE = "Chat is unavailable right now. Please try again later."
 SUPPORTED_COMMENT_MEDIA_TYPES = {"movie", "tv", "anime"}
 
 # Initialize Groq client
 if GROQ_API_KEY:
-    groq_client = Groq(api_key=GROQ_API_KEY)
+    groq_client = Groq(api_key=GROQ_API_KEY, timeout=25.0, max_retries=1)
 else:
     groq_client = None
 
@@ -115,6 +125,68 @@ TV_ENDPOINTS = {
 
 # Jikan API (MyAnimeList) for anime
 JIKAN_BASE_URL = "https://api.jikan.moe/v4"
+
+
+class JikanError(Exception):
+    def __init__(self, message: str, status: int = 502):
+        super().__init__(message)
+        self.status = status
+
+
+# Per process, like the rate limiter: each Vercel instance keeps its own copy.
+_jikan_lock = threading.Lock()
+_jikan_cache: dict = {}
+_jikan_down_until = 0.0
+
+
+def reset_jikan_state():
+    global _jikan_down_until
+    with _jikan_lock:
+        _jikan_cache.clear()
+        _jikan_down_until = 0.0
+
+
+def jikan_get(path: str, timeout=JIKAN_TIMEOUT, **params):
+    """Return the "data" part of a Jikan response, or raise JikanError.
+
+    Good answers are cached briefly. After an outage, calls are skipped for a short cooldown
+    so that one slow request does not become one per visitor; an expired answer is better
+    than none and is served meanwhile.
+    """
+    global _jikan_down_until
+    key = (path, tuple(sorted(params.items())))
+    now = time.monotonic()
+    with _jikan_lock:
+        cached = _jikan_cache.get(key)
+        down = now < _jikan_down_until
+    if cached and (down or now - cached[0] < JIKAN_CACHE_SECONDS):
+        return cached[1]
+    if down:
+        raise JikanError(ANIME_UNAVAILABLE)
+
+    try:
+        response = requests.get(f"{JIKAN_BASE_URL}{path}", params=params, timeout=timeout)
+        if response.status_code == 404:
+            raise JikanError("Anime not found.", 404)
+        response.raise_for_status()
+        data = response.json().get("data")
+    except (requests.exceptions.RequestException, ValueError) as exc:
+        app.logger.warning("Jikan request failed for %s: %s", path, exc)
+        # Only an outage pauses all calls. A rejected request (400, 429…) says nothing
+        # about the next one, and visitors control parts of the request.
+        if isinstance(exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)) \
+                or getattr(getattr(exc, "response", None), "status_code", None) in (502, 503, 504):
+            with _jikan_lock:
+                _jikan_down_until = time.monotonic() + JIKAN_COOLDOWN_SECONDS
+        if cached:
+            return cached[1]
+        raise JikanError(ANIME_UNAVAILABLE) from exc
+
+    with _jikan_lock:
+        if len(_jikan_cache) >= JIKAN_CACHE_MAX:
+            _jikan_cache.pop(next(iter(_jikan_cache)))
+        _jikan_cache[key] = (time.monotonic(), data)
+    return data
 
 
 def tmdb_get(path: str, **params):
@@ -248,7 +320,8 @@ def get_movie_trailer(movie_id):
 @limiter.limit("20 per hour")
 def chat():
     if not groq_client:
-        return jsonify({"error": "Chatbot service not available. GROQ_API_KEY not configured."}), 503
+        app.logger.error("Chat requested but GROQ_API_KEY is not configured.")
+        return jsonify({"error": CHAT_UNAVAILABLE}), 503
 
     try:
         data = request.get_json(silent=True) or {}
@@ -277,23 +350,43 @@ Help users by:
 
 Keep responses concise (2-3 paragraphs max) and friendly."""
         
+        # gpt-oss models reason before answering and those tokens count towards the limit, so
+        # keep the effort low and leave room for the reply. groq 0.18 has no named arguments
+        # for these options, hence extra_body. Other models reject them.
+        options = {}
+        if GROQ_MODEL.startswith("openai/gpt-oss"):
+            options["extra_body"] = {"reasoning_effort": "low", "include_reasoning": False}
+
         # Call Groq API
         chat_completion = groq_client.chat.completions.create(
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_message}
             ],
-            model="llama-3.3-70b-versatile",
+            model=GROQ_MODEL,
             temperature=0.7,
-            max_tokens=500
+            max_completion_tokens=1500,
+            **options,
         )
         
-        response_text = chat_completion.choices[0].message.content
-        
+        choice = chat_completion.choices[0]
+        response_text = (choice.message.content or "").strip()
+        if not response_text:
+            app.logger.error(
+                "Groq returned an empty reply (model=%s, finish_reason=%s)",
+                GROQ_MODEL, choice.finish_reason,
+            )
+            return jsonify({"error": CHAT_UNAVAILABLE}), 502
+
         return jsonify({"response": response_text})
-        
-    except Exception:
-        return jsonify({"error": "Chat service unavailable. Please try again later."}), 500
+
+    except Exception as exc:
+        # The user gets a generic message; the cause (e.g. a retired model) goes to the log.
+        app.logger.error(
+            "Groq chat failed (model=%s, status=%s): %s: %s",
+            GROQ_MODEL, getattr(exc, "status_code", None), type(exc).__name__, exc,
+        )
+        return jsonify({"error": CHAT_UNAVAILABLE}), 502
 
 
 @app.route("/health")
@@ -398,35 +491,22 @@ def anime_detail(anime_id):
 @app.route("/api/anime")
 def get_anime():
     category = request.args.get("category", "top")
-    page = request.args.get("page", 1, type=int)
-    
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+
     try:
         if category == "search":
-            query = request.args.get("query", "")
+            query = request.args.get("query", "").strip()
             if not query:
                 return jsonify({"anime": [], "error": "No query provided."}), 400
-            
-            response = requests.get(
-                f"{JIKAN_BASE_URL}/anime",
-                params={"q": query, "page": page},
-                timeout=REQUEST_TIMEOUT
-            )
-            response.raise_for_status()
-            data = response.json()
-            return jsonify({"anime": data.get("data", [])})
-        
+            if len(query) > 200:
+                return jsonify({"anime": [], "error": "Query too long."}), 400
+            return jsonify({"anime": jikan_get("/anime", q=query, page=page) or []})
+
         # Default: top anime
-        response = requests.get(
-            f"{JIKAN_BASE_URL}/top/anime",
-            params={"page": page},
-            timeout=REQUEST_TIMEOUT
-        )
-        response.raise_for_status()
-        data = response.json()
-        return jsonify({"anime": data.get("data", [])})
-        
-    except requests.exceptions.RequestException:
-        return jsonify({"anime": [], "error": "Upstream service unavailable."}), 502
+        return jsonify({"anime": jikan_get("/top/anime", page=page) or []})
+    except JikanError as exc:
+        return jsonify({"anime": [], "error": str(exc)}), exc.status
+
 
 @app.route("/api/movie/<int:movie_id>/watch-providers")
 def get_movie_watch_providers(movie_id):
@@ -449,69 +529,91 @@ def get_tv_watch_providers(tv_id):
 @app.route("/api/anime/<int:anime_id>")
 def get_anime_details(anime_id):
     try:
-        response = requests.get(
-            f"{JIKAN_BASE_URL}/anime/{anime_id}/full",
-            timeout=REQUEST_TIMEOUT
-        )
-        response.raise_for_status()
-        return jsonify(response.json().get("data", {}))
-    except requests.exceptions.RequestException:
-        return jsonify({"error": "Upstream service unavailable."}), 502
+        return jsonify(jikan_get(f"/anime/{anime_id}/full") or {})
+    except JikanError as exc:
+        return jsonify({"error": str(exc)}), exc.status
 
 @app.route("/api/anime/<int:anime_id>/recommendations")
 def get_anime_recommendations(anime_id):
     try:
-        response = requests.get(
-            f"{JIKAN_BASE_URL}/anime/{anime_id}/recommendations",
-            timeout=REQUEST_TIMEOUT
+        data = jikan_get(f"/anime/{anime_id}/recommendations") or []
+    except JikanError as exc:
+        return jsonify({"results": [], "error": str(exc)}), exc.status
+    recs = [
+        {"mal_id": i["entry"]["mal_id"], "title": i["entry"]["title"], "images": i["entry"]["images"]}
+        for i in data[:12]
+        if i.get("entry")
+    ]
+    return jsonify({"results": recs})
+
+
+class AuthError(Exception):
+    """The caller could not be identified; carries the HTTP status to answer with."""
+
+    def __init__(self, message: str, status: int):
+        super().__init__(message)
+        self.status = status
+
+
+def current_user() -> tuple[dict, str]:
+    """Return (user, access_token) for the request's Supabase access token.
+
+    Supabase Auth validates the token, so the user id can be trusted. A user id sent in the
+    query string or body cannot, and must never be used.
+    """
+    scheme, _, token = (request.headers.get("Authorization") or "").partition(" ")
+    token = token.strip()
+    if scheme.lower() != "bearer" or not token:
+        raise AuthError("Sign in required.", 401)
+    try:
+        resp = requests.get(
+            f"{SUPABASE_URL}/auth/v1/user",
+            headers={"apikey": SUPABASE_ANON, "Authorization": f"Bearer {token}"},
+            timeout=SUPABASE_TIMEOUT,
         )
-        response.raise_for_status()
-        recs = [
-            {"mal_id": i["entry"]["mal_id"], "title": i["entry"]["title"], "images": i["entry"]["images"]}
-            for i in response.json().get("data", [])[:12]
-            if i.get("entry")
-        ]
-        return jsonify({"results": recs})
-    except requests.exceptions.RequestException:
-        return jsonify({"results": [], "error": "Upstream service unavailable."}), 502
+        if resp.status_code in (401, 403):
+            raise AuthError("Your session has expired. Please sign in again.", 401)
+        resp.raise_for_status()
+        user = resp.json()
+    except (requests.exceptions.RequestException, ValueError) as exc:
+        app.logger.error("Supabase token check failed: %s", exc)
+        raise AuthError(ACCOUNTS_UNAVAILABLE, 503) from exc
+    if not isinstance(user, dict) or not _UUID_RE.match(str(user.get("id") or "")):
+        raise AuthError("Your session has expired. Please sign in again.", 401)
+    return user, token
 
 
 @app.route("/api/recommendations")
 @limiter.limit("60 per hour")
 def get_recommendations():
-    media_type = request.args.get("media_type", "movie")
-    media_id   = request.args.get("media_id",   type=int)
-    user_id    = request.args.get("user_id",    "").strip()
-    page       = max(1, min(request.args.get("page", 1, type=int) or 1, 100))
+    """With media_id: titles similar to that one (public).
 
-    if not media_id and not user_id:
-        return jsonify({"results": [], "error": "media_id or user_id required"}), 400
-    if user_id and not _UUID_RE.match(user_id):
-        return jsonify({"results": [], "error": "Invalid user_id format."}), 400
-    if media_id and (media_id < 1 or media_id > 10_000_000):
-        return jsonify({"results": [], "error": "Invalid media_id."}), 400
+    Without media_id: picks scored from the caller's own watch history (needs an access token).
+    """
+    media_type = request.args.get("media_type", "movie")
+    media_id   = request.args.get("media_id", type=int)
+    page       = max(1, min(request.args.get("page", 1, type=int) or 1, 100))
 
     if media_type not in ("movie", "tv"):
         return jsonify({"results": [], "error": "media_type must be movie or tv"}), 400
-    if not TMDB_API_KEY:
-        return jsonify({"results": [], "error": "Missing TMDB_API_KEY."}), 503
+    if "media_id" in request.args and (media_id is None or not 1 <= media_id <= 10_000_000):
+        return jsonify({"results": [], "error": "Invalid media_id."}), 400
 
-    from backend.recommender import recommend_for_user, recommend_content_based
+    from backend import recommender
 
-    supa_url = os.getenv("SUPABASE_URL", "https://lqlqurgthkdknxwwgygx.supabase.co")
-    supa_key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ANON_KEY", "")
-
-    if user_id:
-        # Personalised path: score candidates using user history + ratings
-        results = recommend_for_user(
-            user_id, media_type, TMDB_API_KEY, supa_url, supa_key
-        )
-        # Fall back to content-based if this user has no history for the media_type
-        if not results and media_id:
-            results = recommend_content_based(media_type, media_id, TMDB_API_KEY)
+    if media_id:
+        results = recommender.recommend_content_based(media_type, media_id, TMDB_API_KEY)
     else:
-        # Anonymous path: enhanced content-based (deduped + quality-sorted)
-        results = recommend_content_based(media_type, media_id, TMDB_API_KEY)
+        try:
+            user, token = current_user()
+            results = recommender.recommend_for_user(
+                user["id"], media_type, TMDB_API_KEY, SUPABASE_URL, SUPABASE_ANON, token
+            )
+        except AuthError as exc:
+            return jsonify({"results": [], "error": str(exc)}), exc.status
+        except recommender.HistoryUnavailable as exc:
+            app.logger.error("Could not read watch history: %s", exc)
+            return jsonify({"results": [], "error": ACCOUNTS_UNAVAILABLE}), 503
 
     # Pagination shim so existing callers using page= still work
     per_page = 20
@@ -602,19 +704,11 @@ def global_search():
 
     def fetch_anime():
         try:
-            resp = requests.get(
-                f"{JIKAN_BASE_URL}/anime",
-                params={"q": query, "page": page},
-                timeout=JIKAN_SEARCH_TIMEOUT,
-            )
-            resp.raise_for_status()
-            items = []
-            for a in resp.json().get("data", []):
-                a["media_type"] = "anime"
-                items.append(a)
-            return items
-        except Exception:
-            return []
+            data = jikan_get("/anime", timeout=JIKAN_SEARCH_TIMEOUT, q=query, page=page) or []
+        except JikanError:
+            return []  # movies and TV still show
+        # Copy: the cached dicts are shared between requests.
+        return [{**a, "media_type": "anime"} for a in data]
 
     with ThreadPoolExecutor(max_workers=3) as executor:
         futures = [executor.submit(fetch_movies), executor.submit(fetch_tv), executor.submit(fetch_anime)]
@@ -917,12 +1011,13 @@ def get_comments():
         resp = requests.get(
             f"{SUPABASE_URL}/rest/v1/comments?{params}",
             headers={"apikey": SUPABASE_ANON, "Authorization": f"Bearer {SUPABASE_ANON}"},
-            timeout=REQUEST_TIMEOUT,
+            timeout=SUPABASE_TIMEOUT,
         )
         resp.raise_for_status()
         return jsonify({"results": resp.json()})
-    except Exception:
-        return jsonify({"results": [], "error": "Could not load comments."}), 502
+    except Exception as exc:
+        app.logger.error("Could not load comments: %s", exc)
+        return jsonify({"results": [], "error": "Comments are unavailable right now."}), 502
 
 
 @app.route("/api/comments", methods=["POST"])
@@ -932,8 +1027,6 @@ def post_comment():
     content    = (data.get("content") or "").strip()
     media_id   = data.get("media_id")
     media_type = (data.get("media_type") or "movie").strip()
-    user_id    = data.get("user_id")
-    username   = (data.get("username") or "Anonymous").strip()[:40]
 
     if media_type not in SUPPORTED_COMMENT_MEDIA_TYPES:
         return jsonify({"error": "media_type must be movie, tv, or anime"}), 400
@@ -944,32 +1037,33 @@ def post_comment():
                 raise ValueError
         except (ValueError, TypeError):
             return jsonify({"error": "Invalid media_id."}), 400
-    if user_id and not _UUID_RE.match(str(user_id)):
-        return jsonify({"error": "Invalid user_id format."}), 400
-    if not content or not media_id or not user_id:
+    if not content or not media_id:
         return jsonify({"error": "Missing required fields"}), 400
     if len(content) > 1000:
         return jsonify({"error": "Comment too long (max 1000 chars)"}), 400
     if not _is_clean(content):
         return jsonify({"error": "Your comment was flagged. Please keep it respectful."}), 400
 
-    # Use the user's JWT forwarded from the browser so Supabase RLS can verify
-    # auth.uid() == user_id.  Fall back to service key if present (bypasses RLS).
-    user_jwt = (request.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
-    supa_service = os.getenv("SUPABASE_SERVICE_KEY", "")
-    bearer = user_jwt or supa_service or SUPABASE_ANON
+    # The author comes from the verified token, not the request body, and the row is written
+    # with that token so row-level security applies.
+    try:
+        user, token = current_user()
+    except AuthError as exc:
+        return jsonify({"error": str(exc)}), exc.status
+    full_name = (user.get("user_metadata") or {}).get("full_name")
+    username = str(full_name or (user.get("email") or "").split("@")[0] or "Anonymous").strip()[:40]
     try:
         resp = requests.post(
             f"{SUPABASE_URL}/rest/v1/comments",
             headers={
                 "apikey": SUPABASE_ANON,
-                "Authorization": f"Bearer {bearer}",
+                "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
                 "Prefer": "return=representation",
             },
             json={"content": content, "media_id": media_id, "media_type": media_type,
-                  "user_id": user_id, "username": username},
-            timeout=REQUEST_TIMEOUT,
+                  "user_id": user["id"], "username": username},
+            timeout=SUPABASE_TIMEOUT,
         )
         resp.raise_for_status()
         return jsonify({"success": True, "comment": resp.json()[0] if resp.json() else {}})

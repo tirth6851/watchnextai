@@ -137,7 +137,7 @@
                     <textarea class="comment-input" id="commentInput" rows="2" placeholder="Share your thoughts… (sign in to post)"></textarea>
                     <button class="comment-submit" id="commentSubmit" onclick="postComment()">Post</button>
                 </div>
-                <div class="comments-list" id="commentsList"><p class="comment-empty">No comments yet. Be the first!</p></div>
+                <div class="comments-list" id="commentsList"><p class="comment-empty">Loading comments…</p></div>
             </div>
 
             <div class="chatbot-container">
@@ -190,6 +190,7 @@
     <div class="toast" id="toast" role="status"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.3/dist/umd/supabase.min.js"></script>
+    <script src="{{ url_for('static', filename='js/util.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth-modal.js') }}"></script>
@@ -275,7 +276,7 @@
             const posterUrl = movie.poster_path
                 ? `https://image.tmdb.org/t/p/w780${movie.poster_path}`
                 : null;
-            document.getElementById('posterImg').src = posterUrl || 'https://via.placeholder.com/500x750?text=No+Image';
+            document.getElementById('posterImg').src = posterUrl || POSTER_PLACEHOLDER;
             document.getElementById('posterImg').alt = movie.title;
             setDynamicBg(posterUrl);
             document.getElementById('movieTitle').textContent = movie.title || 'Untitled';
@@ -285,9 +286,9 @@
             }
             let html = '';
             if (movie.vote_average) html += `<span class="chip">⭐ ${movie.vote_average.toFixed(1)}</span>`;
-            if (movie.release_date) html += `<span class="chip">${movie.release_date}</span>`;
+            if (movie.release_date) html += `<span class="chip">${escapeHtml(movie.release_date)}</span>`;
             if (movie.runtime)      html += `<span class="chip">${movie.runtime} min</span>`;
-            if (movie.genres?.length) html += `<span class="chip">${movie.genres.map(g=>g.name).join(', ')}</span>`;
+            if (movie.genres?.length) html += `<span class="chip">${escapeHtml(movie.genres.map(g=>g.name).join(', '))}</span>`;
             document.getElementById('movieStats').innerHTML = html;
             document.getElementById('movieOverview').textContent = movie.overview || 'No overview available.';
         }
@@ -302,12 +303,12 @@
                 cast.forEach(m => {
                     const img = m.profile_path
                         ? `https://image.tmdb.org/t/p/w185${m.profile_path}`
-                        : 'https://via.placeholder.com/72x72?text=?';
+                        : PERSON_PLACEHOLDER;
                     const el = document.createElement('a');
                     el.className = 'cast-card';
                     el.href = m.id ? `/person/${m.id}` : '#';
                     const pop = m.popularity >= 5 ? `<span class="cast-pop">🔥 ${Math.round(m.popularity)}</span>` : '';
-                    el.innerHTML = `<img class="cast-avatar" src="${img}" alt="${m.name||''}" loading="lazy"><p class="cast-name">${m.name||''}</p><p class="cast-character">${m.character||''}</p>${pop}`;
+                    el.innerHTML = `<img class="cast-avatar" src="${img}" alt="${escapeHtml(m.name)}" loading="lazy"><p class="cast-name">${escapeHtml(m.name)}</p><p class="cast-character">${escapeHtml(m.character)}</p>${pop}`;
                     grid.appendChild(el);
                 });
                 document.getElementById('castSection').style.display = 'block';
@@ -316,9 +317,7 @@
 
         async function loadRecommendations() {
             try {
-                const session = await checkAuth();
-                const uid = session?.user?.id ? `&user_id=${encodeURIComponent(session.user.id)}` : '';
-                const res = await fetch(`/api/recommendations?media_type=movie&media_id=${movieId}${uid}`);
+                const res = await fetch(`/api/recommendations?media_type=movie&media_id=${movieId}`);
                 if (!res.ok) return;
                 const { results = [] } = await res.json();
                 if (!results.length) return;
@@ -327,7 +326,7 @@
                     const a = document.createElement('a');
                     a.className = 'more-like-card';
                     a.href = `/movie/${item.id}`;
-                    a.innerHTML = `<img src="${item.poster_path ? 'https://image.tmdb.org/t/p/w342'+item.poster_path : 'https://via.placeholder.com/130x190'}" alt="${item.title||''}" loading="lazy"><div class="more-like-card-title">${item.title||'Untitled'}</div>`;
+                    a.innerHTML = `<img src="${item.poster_path ? 'https://image.tmdb.org/t/p/w342'+item.poster_path : POSTER_PLACEHOLDER}" alt="${escapeHtml(item.title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(item.title||'Untitled')}</div>`;
                     grid.appendChild(a);
                 });
                 document.getElementById('moreLikeSection').style.display = 'block';
@@ -358,9 +357,9 @@
                     method: 'POST', headers: {'Content-Type':'application/json'},
                     body: JSON.stringify({ movie_title: movieData.title, movie_overview: movieData.overview, message })
                 });
-                const data = await res.json();
-                addChatMessage(data.response || 'No response.', 'bot');
-            } catch { addChatMessage('Sorry, an error occurred.', 'bot'); }
+                const data = await res.json().catch(() => ({}));
+                addChatMessage((res.ok && data.response) || data.error || 'Chat is unavailable right now. Please try again later.', 'bot');
+            } catch { addChatMessage('Could not reach chat. Check your connection and try again.', 'bot'); }
             finally { sendBtn.disabled = false; }
         }
         function addChatMessage(text, sender) {
@@ -416,9 +415,9 @@
                     <div class="providers-group">
                         <div class="providers-group-label">${g.label}</div>
                         <div class="providers-list">${g.providers.map(p => `
-                            <a class="provider-chip" href="${link || '#'}" target="_blank" rel="noopener" title="${p.provider_name}">
-                                <img src="https://image.tmdb.org/t/p/original${p.logo_path}" alt="${p.provider_name}" loading="lazy">
-                                ${p.provider_name}
+                            <a class="provider-chip" href="${escapeHtml(safeUrl(link))}" target="_blank" rel="noopener" title="${escapeHtml(p.provider_name)}">
+                                <img src="https://image.tmdb.org/t/p/original${escapeHtml(p.logo_path)}" alt="${escapeHtml(p.provider_name)}" loading="lazy">
+                                ${escapeHtml(p.provider_name)}
                             </a>`).join('')}
                         </div>
                     </div>`).join('');
@@ -434,14 +433,14 @@
                 if (!results.length) return;
                 const list = document.getElementById('reviewsList');
                 list.innerHTML = results.map(r => {
-                    const stars = r.rating ? `⭐ ${r.rating}/10` : '';
+                    const stars = r.rating ? `⭐ ${escapeHtml(r.rating)}/10` : '';
                     return `<div class="review-card">
                         <div class="review-card-header">
-                            <span class="review-author">${r.author || 'Anonymous'}</span>
+                            <span class="review-author">${escapeHtml(r.author || 'Anonymous')}</span>
                             ${stars ? `<span class="review-rating">${stars}</span>` : ''}
-                            <span class="review-date">${r.created_at || ''}</span>
+                            <span class="review-date">${escapeHtml(r.created_at)}</span>
                         </div>
-                        <div class="review-content collapsed" id="rc-${Math.random().toString(36).slice(2)}">${r.content}</div>
+                        <div class="review-content collapsed" id="rc-${Math.random().toString(36).slice(2)}">${escapeHtml(r.content)}</div>
                         <button class="review-toggle" onclick="this.previousElementSibling.classList.toggle('collapsed');this.textContent=this.previousElementSibling.classList.contains('collapsed')?'Read more':'Show less'">Read more</button>
                     </div>`;
                 }).join('');
@@ -452,9 +451,12 @@
         async function loadComments() {
             try {
                 const res = await fetch(`/api/comments?media_id=${movieId}&media_type=movie`);
+                if (!res.ok) throw new Error();
                 const { results = [] } = await res.json();
                 renderComments(results);
-            } catch {}
+            } catch {
+                document.getElementById('commentsList').innerHTML = '<p class="comment-empty">Comments are unavailable right now.</p>';
+            }
         }
 
         function renderComments(comments) {
@@ -464,10 +466,10 @@
                 const initials = (c.username || '?')[0].toUpperCase();
                 const time = c.created_at ? new Date(c.created_at).toLocaleDateString() : '';
                 return `<div class="comment-card">
-                    <div class="comment-avatar">${initials}</div>
+                    <div class="comment-avatar">${escapeHtml(initials)}</div>
                     <div class="comment-body">
-                        <div class="comment-username">${c.username || 'Anonymous'}</div>
-                        <div class="comment-text">${c.content.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+                        <div class="comment-username">${escapeHtml(c.username || 'Anonymous')}</div>
+                        <div class="comment-text">${escapeHtml(c.content)}</div>
                         <div class="comment-time">${time}</div>
                     </div>
                 </div>`;
@@ -482,12 +484,11 @@
             if (!content) return;
             const btn = document.getElementById('commentSubmit');
             btn.disabled = true;
-            const username = session.user?.user_metadata?.full_name || session.user?.email?.split('@')[0] || 'Anonymous';
             try {
                 const res = await fetch('/api/comments', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                    body: JSON.stringify({ content, media_id: movieId, media_type: 'movie', user_id: session.user.id, username })
+                    body: JSON.stringify({ content, media_id: movieId, media_type: 'movie' })
                 });
                 const data = await res.json();
                 if (!res.ok) { window.showToast(data.error || 'Error posting comment.', 'error'); return; }

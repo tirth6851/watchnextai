@@ -43,16 +43,16 @@ document.getElementById("heroSearchInput")?.addEventListener("keydown", (e) => {
 function makeMovieCard(movie) {
   const poster = movie.poster_path
     ? `https://image.tmdb.org/t/p/w342${movie.poster_path}`
-    : "https://via.placeholder.com/342x513?text=No+Image";
+    : POSTER_PLACEHOLDER;
   const rating = movie.vote_average ? movie.vote_average.toFixed(1) : "—";
   const year = movie.release_date ? movie.release_date.slice(0, 4) : "";
   const card = document.createElement("a");
   card.className = "home-card";
   card.href = `/movie/${movie.id}`;
   card.innerHTML = `
-    <img class="home-card__poster" src="${poster}" alt="${movie.title || "Movie"}" loading="lazy" />
+    <img class="home-card__poster" src="${escapeHtml(poster)}" alt="${escapeHtml(movie.title || "Movie")}" loading="lazy" />
     <div class="home-card__info">
-      <span class="home-card__title">${movie.title || "Untitled"}</span>
+      <span class="home-card__title">${escapeHtml(movie.title || "Untitled")}</span>
       <span class="home-card__meta">⭐ ${rating} · ${year}</span>
     </div>
     <span class="home-card__badge home-card__badge--movie">Movie</span>
@@ -63,16 +63,16 @@ function makeMovieCard(movie) {
 function makeTvCard(show) {
   const poster = show.poster_path
     ? `https://image.tmdb.org/t/p/w342${show.poster_path}`
-    : "https://via.placeholder.com/342x513?text=No+Image";
+    : POSTER_PLACEHOLDER;
   const rating = show.vote_average ? show.vote_average.toFixed(1) : "—";
   const year = show.first_air_date ? show.first_air_date.slice(0, 4) : "";
   const card = document.createElement("a");
   card.className = "home-card";
   card.href = `/tv/${show.id}`;
   card.innerHTML = `
-    <img class="home-card__poster" src="${poster}" alt="${show.name || "Show"}" loading="lazy" />
+    <img class="home-card__poster" src="${escapeHtml(poster)}" alt="${escapeHtml(show.name || "Show")}" loading="lazy" />
     <div class="home-card__info">
-      <span class="home-card__title">${show.name || "Untitled"}</span>
+      <span class="home-card__title">${escapeHtml(show.name || "Untitled")}</span>
       <span class="home-card__meta">⭐ ${rating} · ${year}</span>
     </div>
     <span class="home-card__badge home-card__badge--tv">TV</span>
@@ -81,16 +81,16 @@ function makeTvCard(show) {
 }
 
 function makeAnimeCard(anime) {
-  const poster = anime.images?.jpg?.image_url || "https://via.placeholder.com/342x513?text=No+Image";
+  const poster = anime.images?.jpg?.image_url || POSTER_PLACEHOLDER;
   const rating = anime.score ? anime.score.toFixed(1) : "—";
   const year = anime.aired?.from ? anime.aired.from.slice(0, 4) : "";
   const card = document.createElement("a");
   card.className = "home-card";
   card.href = `/anime/${anime.mal_id}`;
   card.innerHTML = `
-    <img class="home-card__poster" src="${poster}" alt="${anime.title || "Anime"}" loading="lazy" />
+    <img class="home-card__poster" src="${escapeHtml(poster)}" alt="${escapeHtml(anime.title || "Anime")}" loading="lazy" />
     <div class="home-card__info">
-      <span class="home-card__title">${anime.title || "Untitled"}</span>
+      <span class="home-card__title">${escapeHtml(anime.title || "Untitled")}</span>
       <span class="home-card__meta">⭐ ${rating} · ${year}</span>
     </div>
     <span class="home-card__badge home-card__badge--anime">Anime</span>
@@ -104,13 +104,16 @@ async function populateRow(rowId, url, cardFn, itemsKey) {
   if (!row) return;
   try {
     const resp = await fetch(url);
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = await resp.json();
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error);
     const items = data[itemsKey] || [];
     row.innerHTML = "";
     items.slice(0, 20).forEach((item) => row.appendChild(cardFn(item)));
   } catch (e) {
-    row.innerHTML = `<p style="color:var(--text-muted);padding:1rem;">Could not load content.</p>`;
+    const message = document.createElement("p");
+    message.className = "home-row__loading";
+    message.textContent = rowId === "topAnimeRow" && e.message ? e.message : "Could not load content. Please try again later.";
+    row.replaceChildren(message);
   }
 }
 
@@ -140,11 +143,11 @@ function makeMixedCard(item) {
   return makeMovieCard(item);
 }
 
-// ---- Personalised "Because you watched" row ----
+// ---- Signed-in row: picks from your history, or titles like the last one you watched ----
 async function loadRecommendations() {
   if (!supabase) return;
 
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = await checkAuth();
   if (!session) return;
 
   // Show "For You" nav link for signed-in users
@@ -163,15 +166,21 @@ async function loadRecommendations() {
   if (error || !watched || watched.length === 0) return;
 
   const seed = watched[0];
-  const uid  = session.user.id;
+  const fetchItems = async (query, options) => {
+    const resp = await fetch(`/api/recommendations?${query}`, options);
+    if (!resp.ok) return [];
+    return ((await resp.json()).results || []).slice(0, 20);
+  };
 
-  // Pass user_id so the backend uses the full personalised recommender
-  const resp = await fetch(
-    `/api/recommendations?media_type=${seed.media_type}&media_id=${seed.media_id}&user_id=${encodeURIComponent(uid)}`
-  );
-  if (!resp.ok) return;
-  const data = await resp.json();
-  const items = (data.results || []).slice(0, 20);
+  // The server identifies the user from the access token.
+  let heading = "✨ Picked for you";
+  let items = await fetchItems(`media_type=${seed.media_type}`, {
+    headers: { Authorization: `Bearer ${session.access_token}` },
+  });
+  if (!items.length) {
+    heading = `Because you watched ${seed.title || "your last title"}`;
+    items = await fetchItems(`media_type=${seed.media_type}&media_id=${seed.media_id}`);
+  }
   if (!items.length) return;
 
   const section = document.getElementById("recsSection");
@@ -179,7 +188,7 @@ async function loadRecommendations() {
   const row = document.getElementById("recsRow");
   if (!section || !title || !row) return;
 
-  title.textContent = `✨ Picked for you`;
+  title.textContent = heading;
   row.innerHTML = "";
   items.forEach((item) => row.appendChild(makeMixedCard(item)));
   section.style.display = "";
@@ -187,7 +196,7 @@ async function loadRecommendations() {
 
 // ---- Init ----
 loadHeroBg();
-loadRecommendations();
+loadRecommendations().catch((e) => console.warn("Recommendations unavailable:", e));
 populateRow("trendingMoviesRow", "/api/movies?category=trending&page=1", makeMovieCard, "movies");
 populateRow("trendingTvRow", "/api/tv_shows?category=trending&page=1", makeTvCard, "shows");
 populateRow("topAnimeRow", "/api/anime?category=top&page=1", makeAnimeCard, "anime");

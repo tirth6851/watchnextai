@@ -231,6 +231,7 @@
     <div class="toast" id="toast" role="status"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.3/dist/umd/supabase.min.js"></script>
+    <script src="{{ url_for('static', filename='js/util.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
     <script>
         // ── State ────────────────────────────────────────────────────────────
@@ -241,6 +242,8 @@
         let _cursor       = 0;
         let _current      = null;
         let _loading      = false;
+        let _loadFailed   = false;   // an outage is not the end of the list
+        let _saveWarned   = false;
         let _dragStartX   = 0;
         let _skipStreak   = 0;       // consecutive skips
         let _lastRated    = null;    // last item the user rated (for skip-streak recs)
@@ -265,7 +268,13 @@
         }
         function _showGate() {
             document.getElementById('obAuthLoading').style.display = 'none';
-            document.getElementById('obAuthGate').style.display    = 'flex';
+            const gate = document.getElementById('obAuthGate');
+            if (accountsDown) {
+                gate.querySelector('h2').textContent = 'Accounts are unavailable';
+                gate.querySelector('p').textContent  = ACCOUNTS_UNAVAILABLE;
+                gate.querySelector('a').textContent  = 'Back to home';
+            }
+            gate.style.display = 'flex';
         }
 
         // ── Category switch ──────────────────────────────────────────────────
@@ -288,7 +297,10 @@
                 else                              url = '/api/anime?category=top&page='         + _trendingPage;
 
                 const res  = await fetch(url);
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error);
+                _loadFailed = false;
+                _trendingPage++;
                 const items = data.movies || data.shows || data.anime || [];
                 const seen  = new Set(_queue.map(_itemId));
                 items.forEach(item => {
@@ -296,7 +308,9 @@
                     if (!_seenIds.has(_itemId(item))) { _queue.push(item); _seenIds.add(_itemId(item)); }
                 });
             } catch(e) {
-                _trendingPage++; console.error('onboarding fetch error', e);
+                _loadFailed = true;
+                console.error('onboarding fetch error', e);
+                window.showToast(e.message || 'Could not load titles. Please try again.', 'error');
             } finally {
                 _loading = false;
             }
@@ -314,7 +328,7 @@
                 if (cat === 'anime') {
                     const res  = await fetch(`/api/anime/${id}/recommendations`);
                     const data = await res.json();
-                    recs = (data.data || []).slice(0, 10).map(r => ({ ...r.entry, _cat: 'anime' }));
+                    recs = (data.results || []).slice(0, 10).map(r => ({ ...r, _cat: 'anime' }));
                 } else {
                     const type = cat === 'movies' ? 'movie' : 'tv';
                     const res  = await fetch(`/api/recommendations?media_type=${type}&media_id=${id}`);
@@ -360,7 +374,7 @@
             if (!card) return;
             if (!item) { card.style.visibility = 'hidden'; return; }
             card.style.visibility = '';
-            card.querySelector('img').src = _itemPoster(item) || 'https://via.placeholder.com/320x300?text=No+Image';
+            card.querySelector('img').src = _itemPoster(item) || POSTER_PLACEHOLDER;
             card.querySelector('.ob-card-title').textContent = _itemTitle(item);
             card.querySelector('.ob-card-meta').textContent  = _itemMeta(item);
         }
@@ -379,7 +393,12 @@
             document.getElementById('obCard1').className = 'ob-card stack-1';
             document.getElementById('obCard2').className = 'ob-card stack-2';
 
-            if (!_current) showDone();
+            // Keep the tabs usable after an outage instead of claiming the list is finished.
+            const hint = document.querySelector('.ob-hint');
+            hint.textContent = !_current && _loadFailed
+                ? 'These titles could not be loaded. Try another tab, or come back in a few minutes.'
+                : '← Swipe or use buttons below →';
+            if (!_current && !_loadFailed) showDone();
         }
 
         // ── Rate / act on item ────────────────────────────────────────────────
@@ -419,9 +438,14 @@
             const poster = _itemPoster(item);
 
             try {
-                if      (action === 'watchlist') await addToWatchlist(id, type, title, poster);
-                else if (action === 'watched')   await markAsWatched(id, type, title, null, poster);
-                else if (action === 'watching')  await markAsWatching(id, type, title, poster, 1, 1, null);
+                let saved;
+                if      (action === 'watchlist') saved = await addToWatchlist(id, type, title, poster);
+                else if (action === 'watched')   saved = await markAsWatched(id, type, title, null, poster);
+                else if (action === 'watching')  saved = await markAsWatching(id, type, title, poster, 1, 1, null);
+                if (saved && !saved.success && !_saveWarned) {
+                    _saveWarned = true;
+                    window.showToast(saved.error || 'Your picks could not be saved.', 'error');
+                }
             } catch(e) { console.warn('save error', e); }
 
             if (_rated >= GOAL) finishOnboarding();

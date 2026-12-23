@@ -80,6 +80,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.3/dist/umd/supabase.min.js"></script>
+    <script src="{{ url_for('static', filename='js/util.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth-modal.js') }}"></script>
     <script>
@@ -125,7 +126,7 @@
                 // Build hero
                 const hero = document.getElementById('personHero');
                 const photo = person.profile_path
-                    ? `<img class="person-photo" src="https://image.tmdb.org/t/p/w342${person.profile_path}" alt="${person.name || ''}" />`
+                    ? `<img class="person-photo" src="https://image.tmdb.org/t/p/w342${person.profile_path}" alt="${escapeHtml(person.name)}" />`
                     : `<div class="person-photo-placeholder">👤</div>`;
                 const bday = person.birthday ? `🎂 ${person.birthday}` : '';
                 const place = person.place_of_birth ? `📍 ${person.place_of_birth}` : '';
@@ -133,13 +134,13 @@
                 hero.innerHTML = `
                     ${photo}
                     <div>
-                        <h1 class="person-name">${person.name || ''}</h1>
-                        <div class="person-dept">${person.known_for_department || ''}</div>
+                        <h1 class="person-name">${escapeHtml(person.name)}</h1>
+                        <div class="person-dept">${escapeHtml(person.known_for_department)}</div>
                         <div class="person-meta">
-                            ${bday ? `<span>${bday}</span>` : ''}
-                            ${place ? `<span>${place}</span>` : ''}
+                            ${bday ? `<span>${escapeHtml(bday)}</span>` : ''}
+                            ${place ? `<span>${escapeHtml(place)}</span>` : ''}
                         </div>
-                        ${bio ? `<p class="person-bio collapsed" id="personBio">${bio}</p>
+                        ${bio ? `<p class="person-bio collapsed" id="personBio">${escapeHtml(bio)}</p>
                         <button class="review-toggle" id="bioToggle" onclick="document.getElementById('personBio').classList.toggle('collapsed');this.textContent=document.getElementById('personBio').classList.contains('collapsed')?'Read more':'Show less'">Read more</button>` : ''}
                     </div>`;
 
@@ -157,13 +158,13 @@
                         a.href = _mediaUrl(c);
                         const poster = c.poster_path
                             ? `https://image.tmdb.org/t/p/w185${c.poster_path}`
-                            : 'https://via.placeholder.com/115x172?text=No+Image';
+                            : POSTER_PLACEHOLDER;
                         const title = c.title || c.name || 'Untitled';
                         const year = (c.release_date || c.first_air_date || '').slice(0,4);
                         const role = c.character || c.job || '';
                         const rating = c.vote_average && c.vote_average > 0 && c.vote_count > 10
                             ? `<span class="person-card-rating">⭐ ${c.vote_average.toFixed(1)}</span>` : '';
-                        a.innerHTML = `<img src="${poster}" alt="${title}" loading="lazy" /><div class="person-card-title">${title}</div><div class="person-card-sub">${role}${role && year ? ' · ' : ''}${year}${rating ? ' ' : ''}${rating}</div>`;
+                        a.innerHTML = `<img src="${poster}" alt="${escapeHtml(title)}" loading="lazy" /><div class="person-card-title">${escapeHtml(title)}</div><div class="person-card-sub">${escapeHtml(role)}${role && year ? ' · ' : ''}${year}${rating ? ' ' : ''}${rating}</div>`;
                         return a;
                     }
                     if (cast.length) {

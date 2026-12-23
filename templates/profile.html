@@ -168,6 +168,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.3/dist/umd/supabase.min.js"></script>
+    <script src="{{ url_for('static', filename='js/util.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth-modal.js') }}"></script>
@@ -186,7 +187,7 @@
 
         function _posterUrl(item) {
             const p = item.poster_path;
-            if (!p) return 'https://via.placeholder.com/500x750?text=No+Image';
+            if (!p) return POSTER_PLACEHOLDER;
             if (p.startsWith('http')) return p;
             return `https://image.tmdb.org/t/p/w500${p}`;
         }
@@ -210,12 +211,12 @@
             card.dataset.mediaId = item.media_id;
             card.innerHTML = `
                 <a class="card-link" href="${_detailUrl(item)}">
-                    <img class="poster" src="${_posterUrl(item)}" alt="${item.title || ''}" loading="lazy" />
+                    <img class="poster" src="${escapeHtml(_posterUrl(item))}" alt="${escapeHtml(item.title)}" loading="lazy" />
                 </a>
                 <div class="card-meta">
                     <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
                         ${_typeBadge(item.media_type)}
-                        <h3 class="card-title" style="flex:1;min-width:0;">${item.title || 'Untitled'}</h3>
+                        <h3 class="card-title" style="flex:1;min-width:0;">${escapeHtml(item.title || 'Untitled')}</h3>
                     </div>
                     <button class="remove-btn" onclick="removeWatchlistItem(${item.media_id}, this)" title="Remove">✕ Remove</button>
                 </div>`;
@@ -234,13 +235,13 @@
                 : '';
             card.innerHTML = `
                 <a class="card-link" href="${_detailUrl(item)}">
-                    <img class="poster" src="${_posterUrl(item)}" alt="${item.title || ''}" loading="lazy" />
+                    <img class="poster" src="${escapeHtml(_posterUrl(item))}" alt="${escapeHtml(item.title)}" loading="lazy" />
                     <div style="position:absolute;bottom:.4rem;left:.4rem;background:var(--accent);color:#fff;font-size:.72rem;font-weight:700;padding:.15rem .5rem;border-radius:999px;">▶ ${progressLabel}</div>
                 </a>
                 <div class="card-meta">
                     <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
                         ${_typeBadge(item.media_type)}
-                        <h3 class="card-title" style="flex:1;min-width:0;">${item.title || 'Untitled'}</h3>
+                        <h3 class="card-title" style="flex:1;min-width:0;">${escapeHtml(item.title || 'Untitled')}</h3>
                     </div>
                     ${ratingHtml}
                     <button class="remove-btn" onclick="removeWatchingItem(${item.media_id}, this)" title="Remove">✕ Remove</button>
@@ -257,12 +258,12 @@
                 : '';
             card.innerHTML = `
                 <a class="card-link" href="${_detailUrl(item)}">
-                    <img class="poster" src="${_posterUrl(item)}" alt="${item.title || ''}" loading="lazy" />
+                    <img class="poster" src="${escapeHtml(_posterUrl(item))}" alt="${escapeHtml(item.title)}" loading="lazy" />
                 </a>
                 <div class="card-meta">
                     <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
                         ${_typeBadge(item.media_type)}
-                        <h3 class="card-title" style="flex:1;min-width:0;">${item.title || 'Untitled'}</h3>
+                        <h3 class="card-title" style="flex:1;min-width:0;">${escapeHtml(item.title || 'Untitled')}</h3>
                     </div>
                     ${starsHtml}
                     <button class="remove-btn" onclick="removeWatchedItem(${item.media_id}, this)" title="Remove">✕ Remove</button>
@@ -336,7 +337,13 @@
         async function loadProfile() {
             const session = await checkAuth();
             if (!session) {
-                document.getElementById('notLoggedIn').style.display = 'block';
+                const box = document.getElementById('notLoggedIn');
+                if (accountsDown) {
+                    box.querySelector('h2').textContent = 'Profiles are unavailable';
+                    box.querySelector('p').textContent = ACCOUNTS_UNAVAILABLE;
+                    box.querySelector('button').style.display = 'none';
+                }
+                box.style.display = 'block';
                 return;
             }
             document.getElementById('profileContent').style.display = 'block';
@@ -350,38 +357,27 @@
             document.getElementById('profileName').textContent = `Hi, ${name}! 👋`;
             document.getElementById('profileEmail').textContent = session.user.email || '';
 
-            // Load watchlist
-            const wl = await getWatchlist();
-            const watchlistItems = wl.success ? (wl.data || []) : [];
-            document.getElementById('watchlistCount').textContent = watchlistItems.length;
-            const wlGrid = document.getElementById('watchlistGrid');
-            if (watchlistItems.length === 0) {
-                document.getElementById('watchlistEmpty').style.display = 'block';
-            } else {
-                watchlistItems.forEach(item => wlGrid.appendChild(renderWatchlistCard(item)));
-            }
+            await Promise.all([
+                loadList('watchlist', getWatchlist, renderWatchlistCard),
+                loadList('watching', getWatching, renderWatchingCard),
+                loadList('watched', getWatched, renderWatchedCard),
+            ]);
+        }
 
-            // Load watching
-            const wn = await getWatching();
-            const watchingItems = wn.success ? (wn.data || []) : [];
-            document.getElementById('watchingCount').textContent = watchingItems.length;
-            const wnGrid = document.getElementById('watchingGrid');
-            if (watchingItems.length === 0) {
-                document.getElementById('watchingEmpty').style.display = 'block';
-            } else {
-                watchingItems.forEach(item => wnGrid.appendChild(renderWatchingCard(item)));
+        // A list that failed to load must not look like an empty one.
+        async function loadList(name, fetchList, renderCard) {
+            const result = await fetchList();
+            const empty = document.getElementById(`${name}Empty`);
+            if (!result.success) {
+                empty.textContent = result.error;
+                empty.style.display = 'block';
+                return;
             }
-
-            // Load watched
-            const wd = await getWatched();
-            const watchedItems = wd.success ? (wd.data || []) : [];
-            document.getElementById('watchedCount').textContent = watchedItems.length;
-            const wdGrid = document.getElementById('watchedGrid');
-            if (watchedItems.length === 0) {
-                document.getElementById('watchedEmpty').style.display = 'block';
-            } else {
-                watchedItems.forEach(item => wdGrid.appendChild(renderWatchedCard(item)));
-            }
+            const items = result.data || [];
+            document.getElementById(`${name}Count`).textContent = items.length;
+            if (!items.length) empty.style.display = 'block';
+            const grid = document.getElementById(`${name}Grid`);
+            items.forEach(item => grid.appendChild(renderCard(item)));
         }
 
         loadProfile();
@@ -392,6 +388,12 @@
         async function loadMfaSecurity() {
             document.getElementById('securitySection').style.display = 'block';
             const factors = await mfaListFactors();
+            if (!factors.success) {
+                document.getElementById('mfaStatus').textContent = 'Could not check your 2FA status right now.';
+                document.getElementById('mfaBtn').style.display = 'none';
+                return;
+            }
+            document.getElementById('mfaBtn').style.display = '';
             const active  = factors.totp?.filter(f => f.status === 'verified') || [];
             if (active.length > 0) {
                 document.getElementById('mfaStatus').textContent = '✅ Enabled — your account is protected';

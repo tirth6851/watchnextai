@@ -1,11 +1,13 @@
 import unittest
 from unittest.mock import patch
 
-from backend.app import app
+from backend.app import app, limiter, reset_jikan_state
 
 
 class AppSmokeTests(unittest.TestCase):
     def setUp(self):
+        limiter.reset()
+        reset_jikan_state()
         self.client = app.test_client()
 
     def test_page_routes_render(self):
@@ -24,6 +26,14 @@ class AppSmokeTests(unittest.TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
+
+    def test_placeholders_are_local(self):
+        for name in ("poster", "person"):
+            with self.client.get(f"/static/images/{name}-placeholder.svg") as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("image/svg+xml", response.content_type)
+        for path in ("/", "/browse", "/movie/1", "/tv/1", "/anime/1", "/person/1", "/profile", "/onboarding"):
+            self.assertNotIn("via.placeholder.com", self.client.get(path).get_data(as_text=True))
 
     def test_recommendations_reject_missing_tmdb_key(self):
         with patch("backend.app.TMDB_API_KEY", None):
