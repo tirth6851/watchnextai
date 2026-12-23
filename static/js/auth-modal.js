@@ -583,7 +583,7 @@ function _showCheckEmailOverlay(email) {
     <style>@keyframes _cepulse{0%,100%{opacity:1}50%{opacity:.3}}</style>
     <div style="font-size:4rem;margin-bottom:1.25rem;">📧</div>
     <h2 style="font-size:1.75rem;margin:0 0 .65rem;color:var(--fg,#f1f5f9);">Check your inbox</h2>
-    <p style="color:var(--fg-muted,#94a3b8);margin:0 0 .4rem;font-size:1rem;max-width:380px;line-height:1.55;">We sent a confirmation link to<br><strong style="color:var(--fg,#f1f5f9);">${email}</strong></p>
+    <p style="color:var(--fg-muted,#94a3b8);margin:0 0 .4rem;font-size:1rem;max-width:380px;line-height:1.55;">We sent a confirmation link to<br><strong style="color:var(--fg,#f1f5f9);">${escapeHtml(email)}</strong></p>
     <p style="color:var(--fg-muted,#94a3b8);font-size:.88rem;margin:.9rem 0 2rem;max-width:340px;line-height:1.5;">Click the link to verify your account and get started.</p>
     <div style="display:flex;align-items:center;gap:.55rem;color:var(--fg-muted,#94a3b8);font-size:.82rem;"><span style="width:9px;height:9px;background:var(--accent,#6366f1);border-radius:50%;display:inline-block;animation:_cepulse 1.5s infinite;"></span>Waiting for confirmation…</div>
     <button onclick="document.getElementById('_checkEmailOverlay').remove();openAuthModal();" style="margin-top:2.5rem;background:none;border:none;color:var(--fg-muted,#94a3b8);font-size:.82rem;cursor:pointer;text-decoration:underline;">Wrong email? Go back</button>

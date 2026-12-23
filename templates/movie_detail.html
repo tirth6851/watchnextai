@@ -190,6 +190,7 @@
     <div class="toast" id="toast" role="status"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.3/dist/umd/supabase.min.js"></script>
+    <script src="{{ url_for('static', filename='js/util.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth-modal.js') }}"></script>
@@ -285,9 +286,9 @@
             }
             let html = '';
             if (movie.vote_average) html += `<span class="chip">⭐ ${movie.vote_average.toFixed(1)}</span>`;
-            if (movie.release_date) html += `<span class="chip">${movie.release_date}</span>`;
+            if (movie.release_date) html += `<span class="chip">${escapeHtml(movie.release_date)}</span>`;
             if (movie.runtime)      html += `<span class="chip">${movie.runtime} min</span>`;
-            if (movie.genres?.length) html += `<span class="chip">${movie.genres.map(g=>g.name).join(', ')}</span>`;
+            if (movie.genres?.length) html += `<span class="chip">${escapeHtml(movie.genres.map(g=>g.name).join(', '))}</span>`;
             document.getElementById('movieStats').innerHTML = html;
             document.getElementById('movieOverview').textContent = movie.overview || 'No overview available.';
         }
@@ -307,7 +308,7 @@
                     el.className = 'cast-card';
                     el.href = m.id ? `/person/${m.id}` : '#';
                     const pop = m.popularity >= 5 ? `<span class="cast-pop">🔥 ${Math.round(m.popularity)}</span>` : '';
-                    el.innerHTML = `<img class="cast-avatar" src="${img}" alt="${m.name||''}" loading="lazy"><p class="cast-name">${m.name||''}</p><p class="cast-character">${m.character||''}</p>${pop}`;
+                    el.innerHTML = `<img class="cast-avatar" src="${img}" alt="${escapeHtml(m.name)}" loading="lazy"><p class="cast-name">${escapeHtml(m.name)}</p><p class="cast-character">${escapeHtml(m.character)}</p>${pop}`;
                     grid.appendChild(el);
                 });
                 document.getElementById('castSection').style.display = 'block';
@@ -327,7 +328,7 @@
                     const a = document.createElement('a');
                     a.className = 'more-like-card';
                     a.href = `/movie/${item.id}`;
-                    a.innerHTML = `<img src="${item.poster_path ? 'https://image.tmdb.org/t/p/w342'+item.poster_path : 'https://via.placeholder.com/130x190'}" alt="${item.title||''}" loading="lazy"><div class="more-like-card-title">${item.title||'Untitled'}</div>`;
+                    a.innerHTML = `<img src="${item.poster_path ? 'https://image.tmdb.org/t/p/w342'+item.poster_path : 'https://via.placeholder.com/130x190'}" alt="${escapeHtml(item.title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(item.title||'Untitled')}</div>`;
                     grid.appendChild(a);
                 });
                 document.getElementById('moreLikeSection').style.display = 'block';
@@ -416,9 +417,9 @@
                     <div class="providers-group">
                         <div class="providers-group-label">${g.label}</div>
                         <div class="providers-list">${g.providers.map(p => `
-                            <a class="provider-chip" href="${link || '#'}" target="_blank" rel="noopener" title="${p.provider_name}">
-                                <img src="https://image.tmdb.org/t/p/original${p.logo_path}" alt="${p.provider_name}" loading="lazy">
-                                ${p.provider_name}
+                            <a class="provider-chip" href="${escapeHtml(safeUrl(link))}" target="_blank" rel="noopener" title="${escapeHtml(p.provider_name)}">
+                                <img src="https://image.tmdb.org/t/p/original${escapeHtml(p.logo_path)}" alt="${escapeHtml(p.provider_name)}" loading="lazy">
+                                ${escapeHtml(p.provider_name)}
                             </a>`).join('')}
                         </div>
                     </div>`).join('');
@@ -434,14 +435,14 @@
                 if (!results.length) return;
                 const list = document.getElementById('reviewsList');
                 list.innerHTML = results.map(r => {
-                    const stars = r.rating ? `⭐ ${r.rating}/10` : '';
+                    const stars = r.rating ? `⭐ ${escapeHtml(r.rating)}/10` : '';
                     return `<div class="review-card">
                         <div class="review-card-header">
-                            <span class="review-author">${r.author || 'Anonymous'}</span>
+                            <span class="review-author">${escapeHtml(r.author || 'Anonymous')}</span>
                             ${stars ? `<span class="review-rating">${stars}</span>` : ''}
-                            <span class="review-date">${r.created_at || ''}</span>
+                            <span class="review-date">${escapeHtml(r.created_at)}</span>
                         </div>
-                        <div class="review-content collapsed" id="rc-${Math.random().toString(36).slice(2)}">${r.content}</div>
+                        <div class="review-content collapsed" id="rc-${Math.random().toString(36).slice(2)}">${escapeHtml(r.content)}</div>
                         <button class="review-toggle" onclick="this.previousElementSibling.classList.toggle('collapsed');this.textContent=this.previousElementSibling.classList.contains('collapsed')?'Read more':'Show less'">Read more</button>
                     </div>`;
                 }).join('');
@@ -464,10 +465,10 @@
                 const initials = (c.username || '?')[0].toUpperCase();
                 const time = c.created_at ? new Date(c.created_at).toLocaleDateString() : '';
                 return `<div class="comment-card">
-                    <div class="comment-avatar">${initials}</div>
+                    <div class="comment-avatar">${escapeHtml(initials)}</div>
                     <div class="comment-body">
-                        <div class="comment-username">${c.username || 'Anonymous'}</div>
-                        <div class="comment-text">${c.content.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+                        <div class="comment-username">${escapeHtml(c.username || 'Anonymous')}</div>
+                        <div class="comment-text">${escapeHtml(c.content)}</div>
                         <div class="comment-time">${time}</div>
                     </div>
                 </div>`;

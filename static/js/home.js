@@ -50,9 +50,9 @@ function makeMovieCard(movie) {
   card.className = "home-card";
   card.href = `/movie/${movie.id}`;
   card.innerHTML = `
-    <img class="home-card__poster" src="${poster}" alt="${movie.title || "Movie"}" loading="lazy" />
+    <img class="home-card__poster" src="${escapeHtml(poster)}" alt="${escapeHtml(movie.title || "Movie")}" loading="lazy" />
     <div class="home-card__info">
-      <span class="home-card__title">${movie.title || "Untitled"}</span>
+      <span class="home-card__title">${escapeHtml(movie.title || "Untitled")}</span>
       <span class="home-card__meta">⭐ ${rating} · ${year}</span>
     </div>
     <span class="home-card__badge home-card__badge--movie">Movie</span>
@@ -70,9 +70,9 @@ function makeTvCard(show) {
   card.className = "home-card";
   card.href = `/tv/${show.id}`;
   card.innerHTML = `
-    <img class="home-card__poster" src="${poster}" alt="${show.name || "Show"}" loading="lazy" />
+    <img class="home-card__poster" src="${escapeHtml(poster)}" alt="${escapeHtml(show.name || "Show")}" loading="lazy" />
     <div class="home-card__info">
-      <span class="home-card__title">${show.name || "Untitled"}</span>
+      <span class="home-card__title">${escapeHtml(show.name || "Untitled")}</span>
       <span class="home-card__meta">⭐ ${rating} · ${year}</span>
     </div>
     <span class="home-card__badge home-card__badge--tv">TV</span>
@@ -88,9 +88,9 @@ function makeAnimeCard(anime) {
   card.className = "home-card";
   card.href = `/anime/${anime.mal_id}`;
   card.innerHTML = `
-    <img class="home-card__poster" src="${poster}" alt="${anime.title || "Anime"}" loading="lazy" />
+    <img class="home-card__poster" src="${escapeHtml(poster)}" alt="${escapeHtml(anime.title || "Anime")}" loading="lazy" />
     <div class="home-card__info">
-      <span class="home-card__title">${anime.title || "Untitled"}</span>
+      <span class="home-card__title">${escapeHtml(anime.title || "Untitled")}</span>
       <span class="home-card__meta">⭐ ${rating} · ${year}</span>
     </div>
     <span class="home-card__badge home-card__badge--anime">Anime</span>

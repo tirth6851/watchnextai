@@ -29,7 +29,7 @@ function genreTagsHtml(genreIds, mediaType) {
   const map = genreMap[mediaType] || {};
   if (!genreIds || !genreIds.length) return "";
   const tags = genreIds.slice(0, 3)
-    .map((id) => map[id] ? `<button class="card-genre-tag" data-gid="${id}" data-type="${mediaType}" onclick="handleGenreTagClick(event)">${map[id]}</button>` : "")
+    .map((id) => map[id] ? `<button class="card-genre-tag" data-gid="${id}" data-type="${mediaType}" onclick="handleGenreTagClick(event)">${escapeHtml(map[id])}</button>` : "")
     .join("");
   return tags ? `<div class="card-genres">${tags}</div>` : "";
 }
@@ -37,7 +37,7 @@ function genreTagsHtml(genreIds, mediaType) {
 function animeGenreTagsHtml(genres) {
   if (!genres || !genres.length) return "";
   const tags = genres.slice(0, 3)
-    .map((g) => `<span class="card-genre-tag">${g.name}</span>`)
+    .map((g) => `<span class="card-genre-tag">${escapeHtml(g.name)}</span>`)
     .join("");
   return tags ? `<div class="card-genres">${tags}</div>` : "";
 }
@@ -264,10 +264,10 @@ function renderMovieCard(movie) {
     <div class="card-glare"></div>
     ${badge}
     <a class="card-link" href="/movie/${movie.id}">
-      <img class="poster" src="${posterPath}" alt="${movie.title || "Movie"}" loading="lazy" />
+      <img class="poster" src="${posterPath}" alt="${escapeHtml(movie.title || "Movie")}" loading="lazy" />
     </a>
     <div class="card-meta">
-      <h3 class="card-title">${movie.title || "Untitled"}</h3>
+      <h3 class="card-title">${escapeHtml(movie.title || "Untitled")}</h3>
       <div class="card-sub">
         <span class="rating">⭐ ${rating}</span>
         <span class="release">${releaseYear}</span>
@@ -297,10 +297,10 @@ function renderTvCard(show) {
     <div class="card-glare"></div>
     ${badge}
     <a class="card-link" href="/tv/${show.id}">
-      <img class="poster" src="${posterPath}" alt="${show.name || "Show"}" loading="lazy" />
+      <img class="poster" src="${posterPath}" alt="${escapeHtml(show.name || "Show")}" loading="lazy" />
     </a>
     <div class="card-meta">
-      <h3 class="card-title">${show.name || "Untitled"}</h3>
+      <h3 class="card-title">${escapeHtml(show.name || "Untitled")}</h3>
       <div class="card-sub">
         <span class="rating">⭐ ${rating}</span>
         <span class="release">${year}</span>
@@ -327,10 +327,10 @@ function renderAnimeCard(anime) {
     <div class="card-glare"></div>
     ${badge}
     <a class="card-link" href="/anime/${anime.mal_id}">
-      <img class="poster" src="${imageUrl}" alt="${anime.title || "Anime"}" loading="lazy" />
+      <img class="poster" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(anime.title || "Anime")}" loading="lazy" />
     </a>
     <div class="card-meta">
-      <h3 class="card-title">${anime.title || "Untitled"}</h3>
+      <h3 class="card-title">${escapeHtml(anime.title || "Untitled")}</h3>
       <div class="card-sub">
         <span class="rating">⭐ ${rating}</span>
         <span class="release">${year}</span>
@@ -663,11 +663,11 @@ function makeFyCard(item) {
   a.href = _fyDetailUrl(item);
   const typeLabel = item.media_type === "tv" ? "TV" : item.media_type === "anime" ? "Anime" : "Movie";
   a.innerHTML = `
-    <img src="${_fyPosterUrl(item)}" alt="${item.title || ""}" loading="lazy" />
+    <img src="${escapeHtml(_fyPosterUrl(item))}" alt="${escapeHtml(item.title)}" loading="lazy" />
     <div class="foryou-card-info">
-      <div class="foryou-card-title">${item.title || "Untitled"}</div>
+      <div class="foryou-card-title">${escapeHtml(item.title || "Untitled")}</div>
       <div class="foryou-card-meta">
-        <span class="foryou-type-badge ${item.media_type}">${typeLabel}</span>
+        <span class="foryou-type-badge ${escapeHtml(item.media_type)}">${typeLabel}</span>
       </div>
     </div>`;
   return a;
@@ -681,7 +681,7 @@ function makeRecCard(r, mediaType) {
   const poster = mediaType === "anime"
     ? (r.images?.jpg?.image_url || "https://via.placeholder.com/130x190")
     : (r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : "https://via.placeholder.com/130x190");
-  a.innerHTML = `<img src="${poster}" alt="${title}" loading="lazy"><div class="more-like-card-title">${title}</div>`;
+  a.innerHTML = `<img src="${escapeHtml(poster)}" alt="${escapeHtml(title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(title)}</div>`;
   return a;
 }
 
@@ -739,7 +739,7 @@ async function loadSuggestions() {
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const hero = document.createElement("div");
   hero.className = "foryou-hero";
-  hero.innerHTML = `<h2>✨ ${greet}, ${name}!</h2><p>Here's everything lined up for you — your queue and picks we think you'll love.</p>`;
+  hero.innerHTML = `<h2>✨ ${greet}, ${escapeHtml(name)}!</h2><p>Here's everything lined up for you — your queue and picks we think you'll love.</p>`;
   page.appendChild(hero);
 
   // ---- Watchlist section ----
@@ -763,7 +763,7 @@ async function loadSuggestions() {
       if (!res.ok) continue;
       const { results = [] } = await res.json();
       if (!results.length) continue;
-      const sec = makeFySection(`Because you watched <em>${item.title || "this"}</em>`);
+      const sec = makeFySection(`Because you watched <em>${escapeHtml(item.title || "this")}</em>`);
       const row = document.createElement("div");
       row.className = "more-like-grid";
       results.slice(0, 12).forEach((r) => row.appendChild(makeRecCard(r, item.media_type)));
@@ -778,7 +778,7 @@ async function loadSuggestions() {
       if (!res.ok) continue;
       const { results = [] } = await res.json();
       if (!results.length) continue;
-      const sec = makeFySection(`Because you watched <em>${item.title || "this anime"}</em>`);
+      const sec = makeFySection(`Because you watched <em>${escapeHtml(item.title || "this anime")}</em>`);
       const row = document.createElement("div");
       row.className = "more-like-grid";
       results.forEach((r) => row.appendChild(makeRecCard(r, "anime")));
@@ -912,7 +912,10 @@ function showDropdown(results, query) {
   if (similarity < 0.6 && topTitle.length > 0 && q.length >= 3) {
     const hint = document.createElement("div");
     hint.className = "search-spell-hint";
-    hint.innerHTML = `Did you mean: <strong onclick="useSpellSuggestion('${results[0].title.replace(/'/g, "\\'")}')">${results[0].title}</strong>?`;
+    const suggestion = document.createElement("strong");
+    suggestion.textContent = results[0].title;
+    suggestion.addEventListener("click", () => useSpellSuggestion(results[0].title));
+    hint.append("Did you mean: ", suggestion, "?");
     searchDropdown.appendChild(hint);
   }
 
@@ -926,10 +929,10 @@ function showDropdown(results, query) {
         ? `https://image.tmdb.org/t/p/w92${item.profile_path}`
         : "https://via.placeholder.com/34x50?text=?";
       a.innerHTML = `
-        <img class="search-dropdown-thumb search-dropdown-thumb--round" src="${thumb}" alt="${item.title || ""}" loading="lazy" />
+        <img class="search-dropdown-thumb search-dropdown-thumb--round" src="${escapeHtml(thumb)}" alt="${escapeHtml(item.title)}" loading="lazy" />
         <div class="search-dropdown-info">
-          <div class="search-dropdown-title">${item.title || "Unknown"}</div>
-          <div class="search-dropdown-sub">${item.known_for || "Actor / Director"}</div>
+          <div class="search-dropdown-title">${escapeHtml(item.title || "Unknown")}</div>
+          <div class="search-dropdown-sub">${escapeHtml(item.known_for || "Actor / Director")}</div>
         </div>
         <span class="search-dropdown-badge sdb--person">Person</span>`;
     } else {
@@ -940,10 +943,10 @@ function showDropdown(results, query) {
       const badgeCls = `sdb--${item.media_type}`;
       const typeLabel = item.media_type === "tv" ? "TV Show" : "Movie";
       a.innerHTML = `
-        <img class="search-dropdown-thumb" src="${thumb}" alt="${item.title || ""}" loading="lazy" />
+        <img class="search-dropdown-thumb" src="${escapeHtml(thumb)}" alt="${escapeHtml(item.title)}" loading="lazy" />
         <div class="search-dropdown-info">
-          <div class="search-dropdown-title">${item.title || "Untitled"}</div>
-          <div class="search-dropdown-sub">${item.year || "—"}</div>
+          <div class="search-dropdown-title">${escapeHtml(item.title || "Untitled")}</div>
+          <div class="search-dropdown-sub">${escapeHtml(item.year || "—")}</div>
         </div>
         <span class="search-dropdown-badge ${badgeCls}">${typeLabel}</span>`;
     }
