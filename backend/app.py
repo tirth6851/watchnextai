@@ -1,6 +1,4 @@
 from flask import Flask, render_template, request, jsonify, redirect
-import base64
-import json
 import os
 import re
 import smtplib
@@ -596,15 +594,6 @@ class AuthError(Exception):
         self.status = status
 
 
-def _token_claims(token: str) -> dict:
-    """Claims of a token Supabase has already validated; {} if unreadable."""
-    try:
-        payload = token.split(".")[1]
-        return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    except (IndexError, ValueError):
-        return {}
-
-
 def current_user() -> tuple[dict, str]:
     """Return (user, access_token) for the request's Supabase access token.
 
@@ -630,9 +619,6 @@ def current_user() -> tuple[dict, str]:
         raise AuthError(ACCOUNTS_UNAVAILABLE, 503) from exc
     if not isinstance(user, dict) or not _UUID_RE.match(str(user.get("id") or "")):
         raise AuthError("Your session has expired. Please sign in again.", 401)
-    if any(f.get("status") == "verified" for f in user.get("factors") or []) \
-            and _token_claims(token).get("aal") != "aal2":
-        raise AuthError("Enter your 2FA code to finish signing in.", 401)
     return user, token
 
 

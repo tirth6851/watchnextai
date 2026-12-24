@@ -56,13 +56,6 @@ function provedEmail(session) {
     return (_claims(session).amr || []).some((entry) => EMAIL_PROOF.includes(entry.method));
 }
 
-// True when the account uses an authenticator app and this session has not entered its code.
-// Reads only the session itself, so it is safe to call inside Supabase's auth callbacks.
-function needsMfa(session) {
-    if (!session?.user?.factors?.some((f) => f.status === 'verified')) return false;
-    return _claims(session).aal !== 'aal2';
-}
-
 // Whether the account asked for email codes: true, false, or null when it cannot be read
 // (the table is missing or Supabase is down). The database enforces the rule itself.
 async function emailCodesOn(session) {
@@ -74,17 +67,14 @@ async function emailCodesOn(session) {
     }
 }
 
-// Which second step the session still owes: 'app', 'email' or ''. Every method that is on is
-// required, email first: an emailed code opens a new session that has not seen the app yet. Makes a request, so never
-// await it directly inside an auth callback.
-async function secondStep(session) {
-    if (!session) return '';
-    if (!provedEmail(session) && await emailCodesOn(session)) return 'email';
-    return needsMfa(session) ? 'app' : '';
+// True when the account asked for email codes and this session has not entered one. Makes a
+// request, so never await it directly inside an auth callback.
+async function needsEmailCode(session) {
+    if (!session || provedEmail(session)) return false;
+    return !!(await emailCodesOn(session));
 }
 // Set by checkAuth, so the sign-in modal can ask for the code.
 let mfaPending = false;
-let mfaMethod = '';
 
 // Check if user is logged in. Refreshing an expired session retries for up to 30s when
 // Supabase is unreachable, so stop waiting after 4s and treat the visitor as signed out.
@@ -99,9 +89,8 @@ async function checkAuth() {
             supabase.auth.getSession().then(({ data }) => data?.session || null),
             timeout,
         ]);
-        // A password alone does not sign in an account that has 2FA.
-        mfaMethod = await secondStep(session);
-        mfaPending = !!mfaMethod;
+        // A password alone does not sign in an account that has email codes on.
+        mfaPending = await needsEmailCode(session);
         return mfaPending ? null : session;
     } catch {
         return null;
@@ -214,45 +203,6 @@ async function setEmailCodes(userId, on) {
     const { error } = on ? await table.upsert({ user_id: userId }, { ignoreDuplicates: true })
         : await table.delete().eq('user_id', userId);
     return error ? { success: false, error: _friendlyError(error) } : { success: true };
-}
-
-// ── MFA (TOTP) ────────────────────────────────────────────────────────────────
-
-async function mfaEnroll() {
-    // A setup that was started and abandoned blocks the next one, so clear it first.
-    const { data: existing } = await supabase.auth.mfa.listFactors();
-    for (const factor of existing?.all || []) {
-        if (factor.factor_type === 'totp' && factor.status !== 'verified') {
-            await supabase.auth.mfa.unenroll({ factorId: factor.id });
-        }
-    }
-    const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp' });
-    if (error) return { success: false, error: _friendlyError(error) };
-    return { success: true, id: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
-}
-
-async function mfaChallenge(factorId) {
-    const { data, error } = await supabase.auth.mfa.challenge({ factorId });
-    if (error) return { success: false, error: _friendlyError(error) };
-    return { success: true, challengeId: data.id };
-}
-
-async function mfaVerify(factorId, challengeId, code) {
-    const { error } = await supabase.auth.mfa.verify({ factorId, challengeId, code });
-    if (error) return { success: false, error: _friendlyError(error) };
-    return { success: true };
-}
-
-async function mfaListFactors() {
-    const { data, error } = await supabase.auth.mfa.listFactors();
-    if (error) return { success: false, totp: [], error: _friendlyError(error) };
-    return { success: true, totp: data.totp || [] };
-}
-
-async function mfaUnenroll(factorId) {
-    const { error } = await supabase.auth.mfa.unenroll({ factorId });
-    if (error) return { success: false, error: _friendlyError(error) };
-    return { success: true };
 }
 
 // Sign out user
@@ -502,11 +452,6 @@ verifyOtp = _guarded(verifyOtp);
 sendEmailCode = _guarded(sendEmailCode);
 resendSignupCode = _guarded(resendSignupCode);
 setEmailCodes = _guarded(setEmailCodes);
-mfaEnroll = _guarded(mfaEnroll);
-mfaChallenge = _guarded(mfaChallenge);
-mfaVerify = _guarded(mfaVerify);
-mfaListFactors = _guarded(mfaListFactors);
-mfaUnenroll = _guarded(mfaUnenroll);
 signOut = _guarded(signOut);
 addToWatchlist = _guarded(addToWatchlist);
 removeFromWatchlist = _guarded(removeFromWatchlist);

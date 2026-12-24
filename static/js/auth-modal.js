@@ -15,34 +15,18 @@ if (typeof window.showToast === 'undefined') {
 let _authMode       = 'signin';
 let _otpEmail       = '';   // email used in OTP / forgot flows
 let _otpType        = '';   // 'signup' | 'recovery'
-let _mfaFactorId    = '';
-let _mfaThen        = '';   // 'set-password' when the code is part of a password reset
-let _mfaPrompt      = null; // the challenge being requested, so it is only asked for once
+let _mfaPrompt      = null; // the code being sent, so it is only asked for once
 
-// Ask for the authenticator code. Until it is entered, checkAuth() reports signed out.
-function promptMfa(then) {
-  if (then) _mfaThen = then;
+// Ask for the emailed code. Until it is entered, checkAuth() reports signed out.
+// One code per sign-in; reloading or changing page must not send another.
+function promptMfa() {
   if (_authMode === 'mfa' && document.getElementById('authModal')?.classList.contains('open')) {
     return Promise.resolve();
   }
-  _mfaPrompt ??= (async () => {
-    if (mfaMethod === 'email') return _promptEmailCode();
-    const factors = await mfaListFactors();
-    const factor = factors.totp?.[0];
-    if (factor) {
-      _mfaFactorId = factor.id;
-      openAuthModal('mfa');
-    } else {
-      openAuthModal('signin');
-      const errEl = document.getElementById('authError');
-      if (errEl) errEl.textContent = factors.error || 'Could not start the 2FA check. Please sign in again.';
-    }
-  })().finally(() => { _mfaPrompt = null; });
+  _mfaPrompt ??= _promptEmailCode().finally(() => { _mfaPrompt = null; });
   return _mfaPrompt;
 }
 
-// The same screen, for accounts that chose email codes. One code per sign-in; reloading
-// or changing page must not send another.
 async function _promptEmailCode() {
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
@@ -97,7 +81,6 @@ function closeAuthModal() {
   const modal = document.getElementById('authModal');
   if (!modal) return;
   modal.classList.remove('open');
-  _mfaThen = '';
   const err = document.getElementById('authError');
   if (err) err.textContent = '';
 }
@@ -256,12 +239,8 @@ function _applyAuthMode(mode) {
 
   text('authError', '');
 
-  // App codes are 6 digits and are not sent; email codes are 8 and can be sent again.
-  const appCode = mode === 'mfa' && mfaMethod !== 'email';
-  const otpInput = el('authOtp');
-  if (otpInput) { otpInput.maxLength = appCode ? 6 : 8; otpInput.placeholder = appCode ? '000000' : '00000000'; }
   const resend = el('authResend');
-  if (resend) resend.style.display = (mode === 'otp' || (mode === 'mfa' && !appCode)) ? '' : 'none';
+  if (resend) resend.style.display = (mode === 'otp' || mode === 'mfa') ? '' : 'none';
 
   // Reset password field state
   const pwInput = el('authPassword');
@@ -353,10 +332,8 @@ function _applyAuthMode(mode) {
       hide('strengthContainer'); show('authOtpField');
       hide('authForgotLink');
       el('authOtp') && (el('authOtp').value = '');
-      text('authOtpLabel', appCode ? 'Authenticator Code' : 'Email Code');
-      text('authOtpHint', appCode
-        ? "Open your authenticator app and enter its 6-digit code. We don't email this one."
-        : `We emailed a code to ${_otpEmail}. It expires in 5 minutes.`);
+      text('authOtpLabel', 'Email Code');
+      text('authOtpHint', `We emailed a code to ${_otpEmail}. It expires in 5 minutes.`);
       if (toggleRow) toggleRow.style.display = '';
       text('authToggleText', 'Not your account?');
       text('authToggleBtn', 'Sign out');
@@ -408,15 +385,13 @@ document.addEventListener('DOMContentLoaded', function () {
     supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         _ensureExtraFields();
-        // Deferred: Supabase calls made directly in this callback can deadlock.
-        if (needsMfa(session)) setTimeout(() => promptMfa('set-password'), 0);
-        else openAuthModal('set-password');
+        openAuthModal('set-password'); // the reset code already proved the email
       }
       // OAuth redirect (e.g. Google) — close modal if open, refresh UI
       if (event === 'SIGNED_IN' && session) {
         // Deferred: finding out whether a code is still owed asks Supabase.
         setTimeout(async () => {
-          if (await secondStep(session)) { updateAuthUI(); return; } // asks for the code
+          if (await needsEmailCode(session)) { updateAuthUI(); return; } // asks for the code
           closeAuthModal();
           updateAuthUI();
           // If this is a brand-new OAuth user (no onboarding yet), redirect
@@ -551,10 +526,8 @@ async function _handleOtp() {
     if (_otpType === 'signup') {
       closeAuthModal(); updateAuthUI(); window.location.href = '/onboarding';
     } else {
-      // Recovery OTP verified — now let them set a new password (2FA code first, if on)
-      await checkAuth();
-      if (mfaPending) await promptMfa('set-password');
-      else _applyAuthMode('set-password');
+      // Recovery code verified, which also proves the email: set a new password.
+      _applyAuthMode('set-password');
     }
   } finally {
     _setLoading(false);
@@ -586,15 +559,8 @@ async function _handleMfa() {
   if (code.length < 6) { if (errEl) errEl.textContent = 'Please enter the whole code.'; return; }
   _setLoading(true);
   try {
-    let result;
-    if (mfaMethod === 'email') {
-      result = await verifyOtp(_otpEmail, code, 'email');
-    } else {
-      const challenge = await mfaChallenge(_mfaFactorId);
-      result = challenge.success ? await mfaVerify(_mfaFactorId, challenge.challengeId, code) : challenge;
-    }
+    const result = await verifyOtp(_otpEmail, code, 'email');
     if (!result.success) { if (errEl) errEl.textContent = result.error || 'Invalid code. Try again.'; return; }
-    if (_mfaThen === 'set-password') { _mfaThen = ''; _applyAuthMode('set-password'); return; }
     closeAuthModal();
     window.location.reload(); // load the page again as a signed-in visitor
   } finally {
@@ -646,7 +612,7 @@ async function updateAuthUI() {
       if (greeting)   greeting.style.display = 'none';
       if (profileBtn) profileBtn.style.display = 'none';
       if (btn) { btn.textContent = 'Sign In'; btn.onclick = () => openAuthModal(); }
-      // Signed in with a password (or Google) but the 2FA code is still missing.
+      // Signed in with a password (or Google) but the emailed code is still missing.
       if (mfaPending) await promptMfa();
     }
   } catch (err) {
