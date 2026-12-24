@@ -435,7 +435,7 @@ async function _handleSignInOrUp() {
         }
       }
       closeAuthModal(); updateAuthUI();
-      showSuccessPopup('Signed in successfully! 👋', '✅');
+      showSuccessPopup('Signed in successfully! ', '✓');
     }
   } catch (err) {
     console.error('Auth error:', err);
@@ -495,7 +495,7 @@ async function _handleSetPassword() {
     const result = await updatePassword(pw);
     if (!result.success) { if (errEl) errEl.textContent = result.error; return; }
     closeAuthModal(); updateAuthUI();
-    showSuccessPopup('Password updated! You\'re signed in. 🔐', '✅');
+    showSuccessPopup('Password updated! You\'re signed in. ', '✓');
   } finally {
     _setLoading(false);
   }
@@ -512,7 +512,7 @@ async function _handleMfa() {
     const result = await mfaVerify(_mfaFactorId, _mfaChallengeId, code);
     if (!result.success) { if (errEl) errEl.textContent = result.error || 'Invalid code. Try again.'; return; }
     closeAuthModal(); updateAuthUI();
-    showSuccessPopup('Signed in successfully! 👋', '✅');
+    showSuccessPopup('Signed in successfully! ', '✓');
   } finally {
     _setLoading(false);
   }
@@ -520,7 +520,7 @@ async function _handleMfa() {
 
 // ─── Centered success popup ───────────────────────────────────────────────────
 function showSuccessPopup(message, icon) {
-  icon = icon || '✅';
+  icon = icon || '✓';
   let popup = document.getElementById('_successPopup');
   if (!popup) {
     popup = document.createElement('div');
@@ -547,14 +547,14 @@ async function updateAuthUI() {
     if (session) {
       const name = session.user?.user_metadata?.full_name
         || session.user?.email?.split('@')[0] || 'there';
-      if (greeting) { greeting.textContent = `Hi, ${name}! 👋`; greeting.style.display = 'inline'; }
+      if (greeting) { greeting.textContent = `Hi, ${name}! `; greeting.style.display = 'inline'; }
       if (profileBtn) profileBtn.style.display = 'none';
       if (btn) {
         if (window.location.pathname === '/profile') {
           btn.textContent = 'Sign Out';
           btn.onclick = async () => { await signOut(); window.location.href = '/'; };
         } else {
-          btn.textContent = '👤 Profile';
+          btn.textContent = 'Profile';
           btn.onclick = () => window.location.href = '/profile';
         }
       }
@@ -581,7 +581,7 @@ function _showCheckEmailOverlay(email) {
   overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--bg,#0b0f18);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2rem;text-align:center;';
   overlay.innerHTML = `
     <style>@keyframes _cepulse{0%,100%{opacity:1}50%{opacity:.3}}</style>
-    <div style="font-size:4rem;margin-bottom:1.25rem;">📧</div>
+    <div style="font-size:4rem;margin-bottom:1.25rem;"></div>
     <h2 style="font-size:1.75rem;margin:0 0 .65rem;color:var(--fg,#f1f5f9);">Check your inbox</h2>
     <p style="color:var(--fg-muted,#94a3b8);margin:0 0 .4rem;font-size:1rem;max-width:380px;line-height:1.55;">We sent a confirmation link to<br><strong style="color:var(--fg,#f1f5f9);">${escapeHtml(email)}</strong></p>
     <p style="color:var(--fg-muted,#94a3b8);font-size:.88rem;margin:.9rem 0 2rem;max-width:340px;line-height:1.5;">Click the link to verify your account and get started.</p>

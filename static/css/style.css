@@ -6,9 +6,9 @@
   --card: rgba(255, 255, 255, 0.06);
   --card-bg: rgba(255, 255, 255, 0.06);
   --border: rgba(148, 163, 184, 0.2);
-  --primary: #7c3aed;
-  --accent: #7c3aed;
-  --accent-soft: rgba(124, 58, 237, 0.18);
+  --primary: #B3261E;
+  --accent: #B3261E;
+  --accent-soft: rgba(179, 38, 30, 0.18);
   --shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
   --radius: 18px;
 }
@@ -20,9 +20,9 @@ html[data-theme="light"] {
   --muted: #64748b;
   --card: #f8fafc;
   --border: #e2e8f0;
-  --primary: #8b5cf6;
-  --accent: #a78bfa;
-  --accent-soft: #c4b5fd;
+  --primary: #B3261E;
+  --accent: #FF8F85;
+  --accent-soft: #F5C6C2;
   --shadow: 0 4px 6px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
@@ -37,7 +37,7 @@ html {
 body {
   margin: 0;
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: radial-gradient(circle at top, rgba(124, 58, 237, 0.18), transparent 55%),
+  background: radial-gradient(circle at top, rgba(179, 38, 30, 0.18), transparent 55%),
     var(--bg);
   color: var(--fg);
   min-height: 100vh;
@@ -129,7 +129,7 @@ a {
 .content-type-btn.active {
   background: var(--primary);
   color: white;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.4);
+  box-shadow: 0 2px 8px rgba(179, 38, 30, 0.4);
 }
 
 .nav-link {
@@ -272,7 +272,7 @@ a {
 }
 
 .card:hover {
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(124,58,237,0.25);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(179,38,30,0.25);
 }
 
 /* Glare overlay for 3D tilt */
@@ -1135,7 +1135,7 @@ a {
     letter-spacing: .05em;
     flex-shrink: 0;
 }
-.type-badge.movie  { background: rgba(124,58,237,.25); color: #a78bfa; }
+.type-badge.movie  { background: rgba(179,38,30,.25); color: #FF8F85; }
 .type-badge.tv     { background: rgba(16,185,129,.2);  color: #34d399; }
 .type-badge.anime  { background: rgba(239,68,68,.2);   color: #f87171; }
 
@@ -1262,7 +1262,7 @@ html[data-theme="light"] .dynamic-bg {
 }
 
 .home-hero__accent {
-  background: linear-gradient(135deg, #a78bfa, #7c3aed);
+  background: linear-gradient(135deg, #FF8F85, #B3261E);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -1431,7 +1431,7 @@ html[data-theme="light"] .dynamic-bg {
 }
 
 .home-card__badge--movie {
-  background: rgba(124, 58, 237, 0.82);
+  background: rgba(179, 38, 30, 0.82);
   color: #fff;
 }
 
@@ -1460,7 +1460,7 @@ html[data-theme="light"] .dynamic-bg {
 }
 
 .card-type-badge--movie {
-  background: rgba(124, 58, 237, 0.82);
+  background: rgba(179, 38, 30, 0.82);
   color: #fff;
 }
 
@@ -1555,7 +1555,7 @@ html[data-theme="light"] .dynamic-bg {
   font-size: .6rem; font-weight: 700; padding: .1rem .45rem;
   border-radius: 999px; flex-shrink: 0; text-transform: uppercase; letter-spacing: .04em;
 }
-.sdb--movie  { background: rgba(124,58,237,.18); color: #a78bfa; }
+.sdb--movie  { background: rgba(179,38,30,.18); color: #FF8F85; }
 .sdb--tv     { background: rgba(16,185,129,.18);  color: #6ee7b7; }
 .sdb--anime  { background: rgba(239,68,68,.18);   color: #fca5a5; }
 
@@ -1563,12 +1563,12 @@ html[data-theme="light"] .dynamic-bg {
 .card-genres { display: flex; flex-wrap: wrap; gap: .3rem; padding: .35rem .5rem .1rem; }
 .card-genre-tag {
   font-size: .6rem; font-weight: 700; padding: .15rem .42rem; border-radius: 999px;
-  background: rgba(124,58,237,.14); color: var(--accent);
-  border: 1px solid rgba(124,58,237,.28); cursor: pointer;
+  background: rgba(179,38,30,.14); color: var(--accent);
+  border: 1px solid rgba(179,38,30,.28); cursor: pointer;
   text-transform: uppercase; letter-spacing: .03em; transition: background .15s;
   white-space: nowrap; line-height: 1.4;
 }
-.card-genre-tag:hover { background: rgba(124,58,237,.32); }
+.card-genre-tag:hover { background: rgba(179,38,30,.32); }
 
 /* ===== For You full page ===== */
 .foryou-page { padding: .5rem 0 3rem; }
@@ -1604,7 +1604,7 @@ html[data-theme="light"] .dynamic-bg {
   font-size: .55rem; font-weight: 700; padding: .1rem .35rem; border-radius: 999px;
   text-transform: uppercase; letter-spacing: .04em;
 }
-.foryou-type-badge.movie  { background: rgba(124,58,237,.2); color: #a78bfa; }
+.foryou-type-badge.movie  { background: rgba(179,38,30,.2); color: #FF8F85; }
 .foryou-type-badge.tv     { background: rgba(16,185,129,.2);  color: #6ee7b7; }
 .foryou-type-badge.anime  { background: rgba(239,68,68,.2);   color: #fca5a5; }
 .foryou-empty { text-align: center; padding: 4rem 1rem; color: var(--fg-muted); }
@@ -1725,16 +1725,16 @@ html[data-theme="light"] .dynamic-bg {
 }
 
 /* Light theme: the pastel dropdown badge text was 2.3:1 on the light list; darken to >= 4.5:1. */
-html[data-theme="light"] .sdb--movie { color: #6d28d9; }
+html[data-theme="light"] .sdb--movie { color: #B3261E; }
 html[data-theme="light"] .sdb--tv    { color: #047857; }
 html[data-theme="light"] .sdb--anime { color: #b91c1c; }
 
 /* ─── Accent as text colour ──────────────────────────────────────────
-   --accent (#7c3aed dark, #a78bfa light) is a fill colour: as small text it measured
+   --accent (#B3261E dark, #FF8F85 light) is a fill colour: as small text it measured
    2.7-3.0:1 on dark and 2.1-2.6:1 on light. This text-only token clears 4.5:1 on both
    themes; fills keep using --accent. */
-:root { --accent-text: #a78bfa; }
-html[data-theme="light"] { --accent-text: #6d28d9; }
+:root { --accent-text: #FF8F85; }
+html[data-theme="light"] { --accent-text: #B3261E; }
 .home-section__link,
 .footer-links a,
 .card-genre-tag { color: var(--accent-text); }

@@ -84,7 +84,7 @@
         .ob-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,.3); }
         .ob-btn.watchlist { border-color: #3b82f6; }
         .ob-btn.watchlist:hover { background: rgba(59,130,246,.2); }
-        .ob-btn.watching  { border-color: #8b5cf6; }
+        .ob-btn.watching  { border-color: #B3261E; }
         .ob-btn.watching:hover  { background: rgba(139,92,246,.2); }
         .ob-btn.watched   { border-color: #22c55e; }
         .ob-btn.watched:hover   { background: rgba(34,197,94,.2); }
@@ -157,11 +157,12 @@
     <script>
         (function(){var t=localStorage.getItem('wn_theme')||'dark';document.documentElement.setAttribute('data-theme',t)})();
     </script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/programme.css') }}" />
 </head>
 <body>
     <nav class="navbar navbar--detail" style="position:relative;">
         <div class="nav-brand">
-            <div class="logo">🎬</div>
+            <div class="logo"></div>
             <div class="brand-text">
                 <div class="brand-title">WatchNextAI</div>
                 <div class="brand-subtitle">Set up your taste</div>
@@ -183,9 +184,9 @@
 
         <!-- Category tabs -->
         <div class="ob-tabs">
-            <button class="ob-tab active" onclick="switchCategory('movies')">🎬 Movies</button>
-            <button class="ob-tab" onclick="switchCategory('tv')">📺 TV Shows</button>
-            <button class="ob-tab" onclick="switchCategory('anime')">🎌 Anime</button>
+            <button class="ob-tab active" onclick="switchCategory('movies')">Movies</button>
+            <button class="ob-tab" onclick="switchCategory('tv')">TV Shows</button>
+            <button class="ob-tab" onclick="switchCategory('anime')">Anime</button>
         </div>
 
         <!-- Card stack -->
@@ -198,7 +199,7 @@
 
         <!-- Action buttons -->
         <div class="ob-actions">
-            <button class="ob-btn watchlist" onclick="rateItem('watchlist')">📋 Want to Watch</button>
+            <button class="ob-btn watchlist" onclick="rateItem('watchlist')">Want to Watch</button>
             <button class="ob-btn watching"  onclick="rateItem('watching')">▶ Watching</button>
             <button class="ob-btn watched"   onclick="rateItem('watched')">✓ Watched</button>
             <button class="ob-btn skip"      onclick="rateItem('skip')">Skip</button>
@@ -207,7 +208,7 @@
 
         <!-- Done screen -->
         <div class="ob-done" id="obDone">
-            <div class="ob-done-icon">🎉</div>
+            <div class="ob-done-icon"></div>
             <h2>You're all set!</h2>
             <p>We've saved your picks. Your feed is now personalised based on what you love.</p>
             <a href="/" class="ob-done-btn">Start Discovering →</a>
@@ -222,7 +223,7 @@
 
     <!-- Auth gate (shown when not signed in and no token in URL) -->
     <div class="ob-overlay" id="obAuthGate" style="display:none;">
-        <div style="font-size:3.5rem;margin-bottom:1.25rem;">🔒</div>
+        <div style="font-size:3.5rem;margin-bottom:1.25rem;"></div>
         <h2>Sign up to continue</h2>
         <p>Create a free account first so we can save your picks and personalise your feed.</p>
         <a href="/" class="ob-done-btn">Go to Sign Up →</a>
@@ -363,7 +364,7 @@
                 return [year, eps].filter(Boolean).join(' · ');
             }
             const year   = (item.release_date || item.first_air_date || '').slice(0, 4);
-            const rating = item.vote_average ? `⭐ ${item.vote_average.toFixed(1)}` : '';
+            const rating = item.vote_average ? `Rated ${item.vote_average.toFixed(1)}` : '';
             return [year, rating].filter(Boolean).join(' · ');
         }
         function _itemId(item)   { return item.mal_id || item.id; }
