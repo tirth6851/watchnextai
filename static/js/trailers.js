@@ -1,15 +1,19 @@
 // The trailers page: one YouTube player at a time, scroll to the next.
-// Video keys are only held in memory. Uses feed.js to rank and auth.js for the lists.
+// Video keys are only held in memory. trailer-mix.js picks what is next; auth.js has the lists.
 
 (() => {
     const SEEN_KEY = 'wn_trailers_seen';
+    const TASTE_KEY = 'wn_trailers_taste';
+    const AGREED_KEY = 'wn_trailers_started';   // Start was pressed on this browser before
     const AHEAD = 3;          // slides kept ready below the one on screen
-    const BATCH = 6;
+    const BATCH = 4;          // small, so a like shows up soon
+    const EXPLORE_POOL = 15;  // unpicked explore titles to keep to choose from
+    const EXPLORE_LISTS = ['trending', 'popular', 'top_rated'];
+    const REFILL_GAP = 45000; // the recommendations endpoint allows 60 requests an hour
     const MAX_ERRORS = 4;     // players failing in a row before giving up
 
     const $ = (id) => document.getElementById(id);
     const feedEl = $('trFeed');
-    const feeds = { movies: createFeed(), tv: createFeed() };
     const slides = [];        // { item, el, stage, note, ratio, saved }
     // Keyed per account (or 'anon'), so a shared browser never carries one person's
     // history into another's session, and signing in or switching accounts swaps it in.
@@ -18,8 +22,13 @@
     let started = false;
     let session = null;
     let pos = 0;              // index of the slide on screen
-    let turn = 'movies';      // films and series take turns
-    let popularPage = 1;
+    let mix = null;           // picks what is next, for the current account
+    let likes = [];           // liked titles still to fetch similar ones for
+    let lastRefill = 0;
+    let refills = 0;
+    let exploreStep = Math.floor(Math.random() * 9);   // start somewhere different each visit
+    let failures = 0;         // loads failed in a row
+    let held = [];            // looked up, waiting so films or series do not run on
     let pending = [];         // candidates whose lookup failed, to try again
     let filling = null;
 
@@ -33,20 +42,30 @@
     let timer = null;
     let fatal = '';           // why nothing will play; loading more must not erase it
     let errors = 0;
+    let playedMs = 0;         // how long the current trailer has actually played
+    let playingSince = 0;
+    let ended = false;
 
     function seenKey() { return `${SEEN_KEY}:${session?.user?.id || 'anon'}`; }
 
-    function readSeen(key) {
-        try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; }
+    function tasteKey() { return `${TASTE_KEY}:${session?.user?.id || 'anon'}`; }
+
+    function stored(key, fallback) {
+        try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
     }
 
-    // Reloads the seen set for whichever account is current, and tells the feeds about it.
-    function loadSeenForSession() {
-        seen = new Set(readSeen(seenKey()));
-        for (const key of seen) {
-            feeds.movies.markSeen(key);
-            feeds.tv.markSeen(key);
-        }
+    function saveTaste() {
+        try { localStorage.setItem(tasteKey(), JSON.stringify(mix.taste)); } catch { /* full or blocked */ }
+    }
+
+    // Loads whichever account is current: what it has seen and what it likes. Nothing is
+    // carried over from the account before.
+    function loadSession() {
+        seen = new Set(stored(seenKey(), []));
+        mix = createMix({ taste: stored(tasteKey(), {}), isSeen: (key) => seen.has(key) });
+        pending = [];
+        held = [];
+        likes = [];
     }
 
     function remember(item) {
@@ -62,11 +81,9 @@
     const modalOpen = () => $('authModal').classList.contains('open');
 
     // ── Candidates ────────────────────────────────────────────────────────────
-    function addItems(items, type, boost) {
+    function addItems(target, items, type, source, boost = 0) {
         const cat = type === 'movie' ? 'movies' : 'tv';
-        const fresh = (items || []).filter((i) => !seen.has(feedKey(cat, i.id)));
-        feeds[cat].add(fresh.map((i) => ({ ...i, _cat: cat })), boost);
-        feeds[cat].rank();
+        target.add((items || []).map((i) => ({ ...i, _cat: cat })), source, boost);
     }
 
     async function getJson(url, options) {
@@ -76,59 +93,97 @@
         return data;
     }
 
-    // Signed-in picks: nothing already on a list, ranked from what is on them.
+    const similarUrl = (type, id) => `/api/recommendations?media_type=${type}&media_id=${id}`;
+
+    // Signed-in picks: nothing already on a list. Returns as soon as the first titles similar
+    // to yours are in; the full personal picks are slower and are added when they arrive.
     async function loadPicks() {
+        const target = mix;
         const [want, watching, watched] = await Promise.all([getWatchlist(), getWatching(), getWatched()]);
+        if (target !== mix) return;
         const rows = [
             ...(watched.data || []).slice().sort((a, b) => (b.rating || 0) - (a.rating || 0)),
             ...(watching.data || []),
             ...(want.data || []),
         ].filter((r) => r.media_type === 'movie' || r.media_type === 'tv');
-        for (const r of rows) {
-            const cat = r.media_type === 'movie' ? 'movies' : 'tv';
-            feeds[cat].markSeen(feedKey(cat, r.media_id));
-            seen.add(feedKey(cat, r.media_id));
-        }
+        for (const r of rows) seen.add(feedKey(r.media_type === 'movie' ? 'movies' : 'tv', r.media_id));
+        const liked = rows.filter((r) => !r.rating || r.rating > 2);
         // One seed from each list first, so recent saves count as well as old ratings.
-        const seeds = [...new Set([watching.data?.[0], want.data?.at(-1), ...rows])]
+        const seeds = [...new Set([watching.data?.[0], want.data?.at(-1), ...liked])]
             .filter((r) => r && (r.media_type === 'movie' || r.media_type === 'tv'))
             .slice(0, 4);
+        const add = (type, boost) => (data) => addItems(target, data.results, type, 'foryou', boost);
         const auth = { headers: { Authorization: `Bearer ${session.access_token}` } };
-        const requests = [
-            ...['movie', 'tv'].map((type) => [type, 2, getJson(`/api/recommendations?media_type=${type}`, auth)]),
-            ...seeds.map((r) => [r.media_type, 1,
-                getJson(`/api/recommendations?media_type=${r.media_type}&media_id=${r.media_id}`)]),
-        ];
-        const answers = await Promise.allSettled(requests.map((r) => r[2]));
-        answers.forEach((answer, i) => {
-            if (answer.status === 'fulfilled') addItems(answer.value.results, requests[i][0], requests[i][1]);
-        });
+        for (const type of ['movie', 'tv']) {
+            getJson(`/api/recommendations?media_type=${type}`, auth).then(add(type, 2), () => {});
+        }
+        seedTaste(target, liked.slice(0, 8));
+        if (seeds.length) {
+            await Promise.any(seeds.map((r) =>
+                getJson(similarUrl(r.media_type, r.media_id)).then(add(r.media_type, 1)))).catch(() => {});
+        }
     }
 
-    async function loadPopular() {
-        const page = popularPage;
+    // The first visit on a browser knows nothing yet, so start from the genres on your lists.
+    async function seedTaste(target, rows) {
+        if (!rows.length || Object.keys(target.taste).length) return;
+        const ids = rows.map((r) => `${r.media_type}:${r.media_id}`);
+        try {
+            const data = await getJson(`/api/trailers?ids=${ids.join(',')}`);
+            for (const t of data.results) {
+                target.learn({ ...t, _cat: t.media_type === 'movie' ? 'movies' : 'tv' }, 1);
+            }
+            if (target === mix) saveTaste();
+        } catch { /* the picks still work without it */ }
+    }
+
+    // Trending, popular and top rated, a page at a time: what to explore beyond your picks.
+    async function loadExplore() {
+        const step = exploreStep % 300;   // three lists of 100 pages, then round again
+        const list = EXPLORE_LISTS[step % 3];
+        const page = Math.floor(step / 3) + 1;
+        const target = mix;
         const answers = await Promise.allSettled([
-            getJson(`/api/movies?category=popular&page=${page}`),
-            getJson(`/api/tv_shows?category=popular&page=${page}`),
+            getJson(`/api/movies?category=${list}&page=${page}`),
+            getJson(`/api/tv_shows?category=${list}&page=${page}`),
         ]);
         if (answers.every((a) => a.status === 'rejected')) throw new Error('unavailable');
-        popularPage++;
+        exploreStep++;
         const [movies, shows] = answers.map((a) => a.value || {});
-        addItems(movies.movies, 'movie', 0);
-        addItems(shows.shows, 'tv', 0);
+        addItems(target, movies.movies, 'movie', 'explore');
+        addItems(target, shows.shows, 'tv', 'explore');
     }
 
-    function pickNext() {
-        const other = turn === 'movies' ? 'tv' : 'movies';
-        const cat = feeds[turn].queue.length ? turn : other;
-        let item = feeds[cat].next();
-        while (item && seen.has(itemKey(item))) item = feeds[cat].next();
-        if (!item && feeds[cat === 'movies' ? 'tv' : 'movies'].queue.length) {
-            turn = cat === 'movies' ? 'tv' : 'movies';
-            return pickNext();
-        }
-        if (item) turn = cat === 'movies' ? 'tv' : 'movies';
-        return item;
+    // Something was liked: fetch titles like it, so the feed keeps moving towards your taste.
+    function like(item) {
+        likes.push(item);
+        refill();
+    }
+
+    async function refill() {
+        if (!likes.length || refills >= 30 || Date.now() - lastRefill < REFILL_GAP) return;
+        const item = likes.pop();
+        const target = mix;
+        lastRefill = Date.now();
+        refills++;
+        try {
+            const data = await getJson(similarUrl(item.media_type, item.id));
+            addItems(target, data.results, item.media_type, 'foryou', 1.5);
+        } catch { /* the next like tries again */ }
+    }
+
+    // What the trailer on screen says, once, when you move on from it.
+    function judge(slide) {
+        const ms = playedMs + (playingSince ? Date.now() - playingSince : 0);
+        if (slide.judged || !ms) return;   // one that never played says nothing
+        slide.judged = true;
+        let unmuted = false;
+        try { unmuted = !player.isMuted(); } catch { /* not ready */ }
+        const weight = watchWeight({ seconds: ms / 1000, ended, unmuted });
+        if (!weight) return;
+        mix.learn(slide.item, weight);
+        saveTaste();
+        if (weight >= 1) like(slide.item);
     }
 
     // ── Slides ────────────────────────────────────────────────────────────────
@@ -145,6 +200,8 @@
         const el = node('article', 'tr-slide');
         const main = node('div', 'tr-main');
         const stage = node('div', 'tr-stage');
+        // Something to look at while the player loads.
+        stage.style.backgroundImage = `url("https://i.ytimg.com/vi/${encodeURIComponent(data.video_key)}/hqdefault.jpg")`;
         const actions = node('div', 'tr-actions');
         const note = node('p', 'tr-note');
         note.setAttribute('role', 'status');
@@ -182,40 +239,77 @@
         observer.observe(stage);
     }
 
-    // Keep a few slides ready below the current one.
+    // Adds what was looked up, never a third film or series running. One that would be is held
+    // until the other kind turns up, unless that is taking too long.
+    function show(titles) {
+        const waiting = held.concat(titles);
+        const fits = (t) => slides.length < 2
+            || slides.slice(-2).some((s) => s.item.media_type !== t.media_type);
+        let added = 0;
+        while (waiting.length) {
+            let i = waiting.findIndex(fits);
+            if (i < 0) {
+                if (added || waiting.length <= BATCH) break;
+                i = 0;
+            }
+            addSlide(waiting.splice(i, 1)[0]);
+            added++;
+        }
+        held = waiting;
+        mix.settle(slides.map((s) => s.item));
+    }
+
+    // Keep a few slides ready below the current one. The feed has no end.
     function fill() {
         filling ??= (async () => {
             try {
                 for (let tries = 0; tries < 8 && slides.length - pos - 1 < AHEAD; tries++) {
                     const batch = pending.splice(0);
-                    while (batch.length < BATCH) {
-                        const item = pickNext();
-                        if (item) batch.push(item);
-                        else if (popularPage > 100) break;
-                        else {
-                            try { await loadPopular(); } catch (e) {
-                                if (!batch.length) throw e;
-                                break;
-                            }
+                    // Titles of one kind are waiting: look for the other to put between them.
+                    const kind = held.length ? (held[0].media_type === 'movie' ? 'tv' : 'movies') : undefined;
+                    for (let loads = 0; loads < 6
+                        && (mix.size('explore') < EXPLORE_POOL || (kind && !mix.size(null, kind))); loads++) {
+                        try { await loadExplore(); } catch (e) {
+                            if (!batch.length && !mix.size()) throw e;
+                            break;
                         }
                     }
-                    if (!batch.length) break;
+                    while (batch.length < BATCH) {
+                        const item = mix.next(kind);
+                        if (!item) break;
+                        batch.push(item);
+                    }
+                    if (!batch.length) {
+                        if (held.length) { held.splice(0).forEach(addSlide); }
+                        break;
+                    }
                     try {
                         const ids = batch.map((i) => `${i._cat === 'movies' ? 'movie' : 'tv'}:${i.id}`);
                         const data = await getJson(`/api/trailers?ids=${ids.join(',')}`);
-                        data.results.forEach(addSlide);
+                        show(data.results.map((t) => {
+                            const picked = batch.find((i) => i.id === t.id
+                                && (i._cat === 'movies') === (t.media_type === 'movie'));
+                            return { ...t, _source: picked?._source, _outside: picked?._outside };
+                        }));
                     } catch (e) {
                         pending = batch;
                         throw e;
                     }
                 }
+                failures = 0;
                 status(slides.length ? '' : 'No trailers found. Try again with Next.');
             } catch {
-                status('Could not load more trailers. Press Next to try again.');
-            } finally {
-                filling = null;
+                // Try again by itself a few times before asking for a press.
+                if (++failures <= 3) {
+                    status('Could not load more trailers. Trying again…');
+                    setTimeout(() => fill().then(choose), 2000 * failures ** 2);
+                } else {
+                    status('Could not load more trailers. Press Next to try again.');
+                }
             }
-        })();
+        // Cleared here, not inside: with nothing to load the function above ends at once, and
+        // clearing it inside ran before the assignment, so nothing ever loaded again.
+        })().finally(() => { filling = null; });
         return filling;
     }
 
@@ -236,7 +330,8 @@
         try { player?.destroy(); } catch { /* not ready yet */ }
         playing?.stage.replaceChildren();
         player = playing = null;
-        ready = retried = resuming = false;
+        ready = retried = resuming = ended = false;
+        playedMs = playingSince = 0;
     }
 
     function pause() {
@@ -270,12 +365,14 @@
             return;
         }
         // Wait for the scroll to settle before building a player.
-        timer = setTimeout(() => activate(best), 250);
+        timer = setTimeout(() => activate(best), 120);
     }
 
     function activate(slide) {
         if (!window.YT?.Player || modalOpen() || !visible(slide)) return;
+        if (playing && playing !== slide) judge(playing);
         destroyPlayer();
+        refill();
         const current = generation;
         playing = slide;
         paused = true;
@@ -303,7 +400,12 @@
                     resume();
                 },
                 onStateChange: (event) => {
-                    if (current !== generation || event.data !== YT.PlayerState.PLAYING) return;
+                    if (current !== generation) return;
+                    if (playingSince) playedMs += Date.now() - playingSince;
+                    playingSince = 0;
+                    if (event.data === YT.PlayerState.ENDED) ended = true;
+                    if (event.data !== YT.PlayerState.PLAYING) return;
+                    playingSince = Date.now();
                     resuming = false;
                     errors = 0;
                     retried = false;
@@ -342,8 +444,9 @@
         const { item } = slide;
         if (action === 'skip') {
             remember(item);
-            feeds[item._cat].learn(item, 'skip');
-            feeds[item._cat].rank();
+            slide.judged = true;
+            mix.learn(item, MIX_WEIGHTS.skip);
+            saveTaste();
             go(slides.indexOf(slide) + 1);
             return;
         }
@@ -370,10 +473,14 @@
             if (slide.saved) await unsave[slide.saved](item.id);  // moved from one list to another
             slide.saved = action;
             remember(item);
-            feeds[item._cat].learn(item, action);
-            feeds[item._cat].rank();
+            slide.judged = true;
+            mix.learn(item, MIX_WEIGHTS[action]);
+            saveTaste();
+            like(item);
             buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.action === action)));
             slide.note.textContent = 'Saved to your list.';
+            // Done with this one, as with Not for me. Not if they scrolled on while it saved.
+            if (action !== 'watchlist' && slides[pos] === slide) go(pos + 1);
         } else if (result.error === 'Not authenticated' && !accountsDown) {
             slide.note.textContent = 'Sign in to save this title.';
             afterSignIn = () => act(slide, action);
@@ -395,7 +502,7 @@
         const previousKey = seenKey();
         session = await checkAuth();
         const switchedAccount = seenKey() !== previousKey;
-        if (switchedAccount) loadSeenForSession();
+        if (switchedAccount) loadSession();
         const retry = afterSignIn;
         afterSignIn = null;
         if (session && started && (!signedInBefore || switchedAccount)) {
@@ -417,21 +524,38 @@
         document.head.append(script);
     }
 
+    // Only after Start, because nothing may be loaded from YouTube before it.
+    function preconnect() {
+        for (const href of ['https://www.youtube-nocookie.com', 'https://i.ytimg.com',
+            'https://image.tmdb.org']) {
+            const link = node('link');
+            link.rel = 'preconnect';
+            link.href = href;
+            document.head.append(link);
+        }
+    }
+
     async function start() {
         $('trStart').hidden = true;
         $('trToolbar').hidden = false;
         feedEl.hidden = false;
         status('Loading…');
+        preconnect();
+        loadYouTube();   // load the player while the titles are being picked
         session = await checkAuth();
-        loadSeenForSession();
+        loadSession();
+        const explore = loadExplore().catch(() => {});   // alongside your picks, not after them
         if (session) await loadPicks().catch(() => {});
+        await explore;
         started = true;
-        loadYouTube();
         await fill();
         choose();
     }
 
-    $('trStartBtn').addEventListener('click', start, { once: true });
+    $('trStartBtn').addEventListener('click', () => {
+        try { localStorage.setItem(AGREED_KEY, '1'); } catch { /* blocked: ask again next time */ }
+        start();
+    }, { once: true });
     $('trPrev').addEventListener('click', () => go(pos - 1));
     $('trNext').addEventListener('click', () => go(pos + 1));
     document.addEventListener('visibilitychange', choose);
@@ -455,4 +579,7 @@
         applyTheme(next);
     });
     updateAuthUI();
+
+    // Agreed once already, so go straight to the trailers. Kept last: everything is set up.
+    if (stored(AGREED_KEY, null)) start();
 })();

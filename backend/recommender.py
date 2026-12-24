@@ -197,7 +197,7 @@ def recommend_content_based(
     media_type: str,
     media_id: int,
     api_key: str,
-    limit: int = 20,
+    limit: int = 40,
 ) -> list[dict]:
     """
     Enhanced single-item content-based fallback.

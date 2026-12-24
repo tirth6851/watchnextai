@@ -45,7 +45,7 @@ Key API groups:
 - `/api/movie/<id>`, `/api/tv/<id>` — details, trailers, credits, watch providers, reviews
 - `/api/person/<id>` — cast/crew details and filmography
 - `/api/recommendations` — personalized recs (requires user JWT), delegates to `recommender.py`
-- `/trailers`, `/api/trailers?ids=movie:N,tv:N` (`backend/trailers.py`) — trailer feed page and lookup of official YouTube trailers, up to 8 IDs per call; UI in `static/js/trailers.js`
+- `/trailers`, `/api/trailers?ids=movie:N,tv:N` (`backend/trailers.py`) — trailer feed page and lookup of official YouTube trailers, up to 8 IDs per call; UI in `static/js/trailers.js`; what plays next is picked in `static/js/trailer-mix.js` (taste per genre, kept in the browser)
 - `/api/cron/digest`, `/digest/unsubscribe` (`backend/digest.py`) — opt-in recommendation and check-in emails, sent by the daily cron in `vercel.json`. Needs `supabase/digest.sql`, the `REQUIRED_ENV` vars, `DIGEST_ENABLED=1` and `CRON_SECRET`. The one-time welcome email is not opt-in and does not need `DIGEST_ENABLED`
 - `/api/comments` — user reviews stored in Supabase
 - `/api/search`, `/api/autocomplete` — unified cross-type search

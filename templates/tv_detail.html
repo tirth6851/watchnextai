@@ -408,12 +408,10 @@
 
         async function loadRecommendations() {
             try {
-                const res = await fetch(`/api/recommendations?media_type=tv&media_id=${tvId}`);
-                if (!res.ok) return;
-                const { results = [] } = await res.json();
+                const results = await moreLikeThis('tv', tvId);
                 if (!results.length) return;
                 const grid = document.getElementById('moreLikeGrid');
-                results.slice(0, 12).forEach(item => {
+                results.forEach(item => {
                     const a = document.createElement('a');
                     a.className = 'more-like-card';
                     a.href = `/tv/${item.id}`;
