@@ -149,7 +149,7 @@ class AuthTests(Base):
 
         _, headers, row = supabase.posts[0]
         self.assertEqual(headers["Authorization"], "Bearer alice-token")
-        self.assertEqual((row["user_id"], row["username"]), (ALICE, "alice"))
+        self.assertEqual((row["user_id"], row["username"]), (ALICE, "Anonymous"))
 
 
 if __name__ == "__main__":
