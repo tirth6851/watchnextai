@@ -21,6 +21,14 @@ class SecurityTests(unittest.TestCase):
         headers = self.client.get("/terms").headers
         self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
 
+    def test_comment_name_never_comes_from_the_email_address(self):
+        user = {"id": "u1", "email": "jane.doe@example.com", "user_metadata": {}}
+        with patch("backend.app.current_user", return_value=(user, "token")), \
+                patch("backend.app.requests.post") as post:
+            post.return_value.json.return_value = [{}]
+            self.client.post("/api/comments", json={"content": "Good film", "media_id": 1, "media_type": "movie"})
+        self.assertEqual(post.call_args.kwargs["json"]["username"], "Anonymous")
+
 
 if __name__ == "__main__":
     unittest.main()

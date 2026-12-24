@@ -934,7 +934,7 @@ def post_comment():
     except AuthError as exc:
         return jsonify({"error": str(exc)}), exc.status
     full_name = (user.get("user_metadata") or {}).get("full_name")
-    username = str(full_name or (user.get("email") or "").split("@")[0] or "Anonymous").strip()[:40]
+    username = str(full_name or "").strip()[:40] or "Anonymous"  # never the email: it is public
     try:
         resp = requests.post(
             f"{SUPABASE_URL}/rest/v1/comments",
