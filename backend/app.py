@@ -9,6 +9,7 @@ import time
 import random
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formataddr
 from pathlib import Path
 from xml.sax.saxutils import escape
 import requests
@@ -954,7 +955,7 @@ def send_welcome_email():
     try:
         msg = MIMEMultipart('alternative')
         msg['Subject'] = '🎬 Welcome to WatchNextAI!'
-        msg['From']    = smtp_user
+        msg['From']    = formataddr(('WatchNextAI', smtp_user))
         msg['To']      = to_email
         msg.attach(MIMEText(html_body, 'html'))
 
@@ -1029,7 +1030,7 @@ def _send_checkin_email(to_email, title, media_type, user_name):
     try:
         msg = MIMEMultipart('alternative')
         msg['Subject'] = f'📺 Still thinking about {title}?'
-        msg['From']    = smtp_user
+        msg['From']    = formataddr(('WatchNextAI', smtp_user))
         msg['To']      = to_email
         msg.attach(MIMEText(html_body, 'html'))
         with smtplib.SMTP(smtp_host, smtp_port) as server:
