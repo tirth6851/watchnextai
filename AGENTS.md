@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-`backend/app.py` contains the Flask app, page routes, and `/api/*` endpoints. `backend/recommender.py` holds recommendation logic. `api/index.py` is the Vercel entry point that imports the Flask app. Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt`, `/sitemap.xml` and `/llms.txt` use `SITE_URL` (optional env var). `/`, `/browse` and `/trailers` get their head tags from `_front_meta` in `backend/app.py`.
+`backend/app.py` contains the Flask app, page routes, and `/api/*` endpoints. `backend/recommender.py` holds recommendation logic. `api/index.py` is the Vercel entry point that imports the Flask app. Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt`, `/sitemap.xml` and `/llms.txt` use `SITE_URL` (optional env var). `/`, `/browse` and `/trailers` get their head tags from `_front_meta` in `backend/app.py`. Every template includes `_icons.html`; the icons and the link preview picture are redrawn with `python tools/make_images.py`.
 
 `/api/providers` and `/api/regions` list streaming platforms per country (JustWatch data, credit required). `/api/movies` and `/api/tv_shows` take `provider`, `region` and `pay=free|paid`; the UI is in `static/js/providers.js`.
 

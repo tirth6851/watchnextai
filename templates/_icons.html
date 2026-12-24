@@ -1,0 +1,8 @@
+<link rel="icon" href="{{ url_for('static', filename='img/icon.svg') }}" type="image/svg+xml" />
+<link rel="icon" href="{{ url_for('static', filename='img/icon-192.png') }}" type="image/png" sizes="192x192" />
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}" />
+{% if not page %}
+<meta property="og:site_name" content="WatchNextAI" />
+<meta property="og:title" content="WatchNextAI" />
+{% include "_social_card.html" %}
+{% endif %}

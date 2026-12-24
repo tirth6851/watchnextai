@@ -36,7 +36,7 @@ No build step or lint tools. Smoke tests exist: `python -m unittest discover -s 
 Most routes and business logic are in this file (~950 lines); trailers and email are blueprints in `backend/trailers.py` and `backend/digest.py`. Two categories:
 
 - **Page routes** (`/`, `/browse`, `/movie/<id>`, `/tv/<id>`, `/person/<id>`, `/profile`) — render Jinja2 templates
-- Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt`, `/sitemap.xml` and `/llms.txt` use `SITE_URL` (optional env var). `/`, `/browse` and `/trailers` get their head tags from `_front_meta` in `backend/app.py`.
+- Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt`, `/sitemap.xml` and `/llms.txt` use `SITE_URL` (optional env var). `/`, `/browse` and `/trailers` get their head tags from `_front_meta` in `backend/app.py`. Every template includes `_icons.html`; the icons and the link preview picture are redrawn with `python tools/make_images.py`.
 - **API routes** (`/api/*`) — return JSON, consumed by frontend JS
 
 Key API groups:

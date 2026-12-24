@@ -141,11 +141,11 @@ def tmdb_fetch(path: str, timeout=REQUEST_TIMEOUT, **params):
         return None, "Upstream service unavailable.", status
 
 
-ABOUT = ("WatchNextAI helps you decide what to watch: browse films and series, see where "
-         "they stream, watch official trailers and keep your own lists. Free to use.")
+ABOUT = ("WatchNextAI is a free movie and TV show tracker: log what you have watched, rate it, "
+         "keep a watchlist and episode progress, and get recommendations from your taste.")
 # Head tags for the pages that are not about one title (templates/_seo.html).
 _FRONT_PAGES = {
-    "/": ("WatchNextAI: find what to watch next", ABOUT),
+    "/": ("WatchNextAI: track movies and TV shows, find what to watch next", ABOUT),
     "/browse": ("Browse films and TV series • WatchNextAI",
                 "Browse popular, trending and top rated films and TV series by genre and "
                 "streaming service, and search for any title or person."),
@@ -173,6 +173,18 @@ def home():
 @app.route("/browse")
 def index():
     return render_template("index.html", page=_front_meta("/browse"))
+
+
+@app.context_processor
+def site_address():
+    return {"site_url": SITE_URL}   # link previews need the whole address
+
+
+# Browsers and search engines ask for this address by themselves.
+@app.route("/favicon.ico")
+@limiter.exempt
+def favicon():
+    return app.send_static_file("favicon.ico")
 
 
 # A plain summary for AI assistants that look for it. Search engines do not use it.

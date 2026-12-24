@@ -7,7 +7,12 @@
     <meta property="og:title" content="{{ page.title }}" />
     <meta property="og:description" content="{{ page.description }}" />
     <meta property="og:url" content="{{ page.url }}" />
-    {% if page.image %}<meta property="og:image" content="{{ page.image }}" />{% endif %}
+    {% if page.image %}
+    <meta property="og:image" content="{{ page.image }}" />
+    <meta name="twitter:card" content="summary" />
+    {% else %}
+    {% include "_social_card.html" %}
+    {% endif %}
 
     <script type="application/ld+json">{{ page.jsonld|tojson }}</script>
 {% else %}
