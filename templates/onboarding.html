@@ -23,6 +23,7 @@
             height: 100%; background: var(--accent); border-radius: 999px;
             transition: width .4s ease;
         }
+        .ob-progress-text:empty { display: none; }
         .ob-progress-text {
             text-align: center; font-size: .78rem; color: var(--fg-muted, #94a3b8);
             margin: .4rem 0 2rem;
@@ -31,8 +32,9 @@
         /* Card stack */
         .ob-stage {
             position: relative;
-            width: min(320px, 88vw);
-            height: 420px;
+            --poster-w: min(320px, 88vw, 40vh);
+            width: var(--poster-w);
+            height: calc(var(--poster-w) * 1.5 + 68px);
             margin: 0 auto;
             overflow: hidden;
         }
@@ -52,7 +54,7 @@
         .ob-card.stack-1 .ob-card-info,
         .ob-card.stack-2 .ob-card-info { visibility: hidden; }
         .ob-card img {
-            width: 100%; height: 300px; object-fit: cover; display: block;
+            width: 100%; aspect-ratio: 2 / 3; object-fit: contain; display: block;
         }
         .ob-card-info {
             padding: .9rem 1rem .6rem;
@@ -177,9 +179,8 @@
         <!-- Hero -->
         <div class="ob-hero">
             <h1>What have you been watching?</h1>
-            <p>Rate a few titles so we can personalise your feed — like Spotify, but for what you watch.</p>
-            <div class="ob-progress-bar"><div class="ob-progress-fill" id="obProgress" style="width:0%"></div></div>
-            <div class="ob-progress-text" id="obProgressText">0 rated</div>
+            <p>Every pick or skip changes what you see next. Stop whenever you like.</p>
+            <div class="ob-progress-text" id="obProgressText"></div>
         </div>
 
         <!-- Category tabs -->
@@ -204,7 +205,7 @@
             <button class="ob-btn watched"   onclick="rateItem('watched')">✓ Watched</button>
             <button class="ob-btn skip"      onclick="rateItem('skip')">Skip</button>
         </div>
-        <button class="ob-skip-all" onclick="finishOnboarding()">I'm done, show me my feed →</button>
+        <button class="ob-skip-all" onclick="finishOnboarding()">I'm done, take me home →</button>
 
         <!-- Done screen -->
         <div class="ob-done" id="obDone">
@@ -234,21 +235,21 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.3/dist/umd/supabase.min.js"></script>
     <script src="{{ url_for('static', filename='js/util.js') }}"></script>
     <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/feed.js') }}"></script>
     <script>
         // ── State ────────────────────────────────────────────────────────────
-        const GOAL = 20;
+        const feed = createFeed();
         let _rated        = 0;
         let _category     = 'movies';
-        let _queue        = [];
-        let _cursor       = 0;
         let _current      = null;
-        let _loading      = false;
+        let _busy         = false;   // a card is still animating out
+        let _loading      = null;
         let _loadFailed   = false;   // an outage is not the end of the list
         let _saveWarned   = false;
         let _dragStartX   = 0;
-        let _skipStreak   = 0;       // consecutive skips
-        let _lastRated    = null;    // last item the user rated (for skip-streak recs)
-        let _fetchingRecs = false; let _seenIds = new Set(); let _trendingPage = 1;
+        let _page         = 1;
+        let _userId       = '';
+        let _library      = [];      // saved before, newest first
 
         // ── Toast ─────────────────────────────────────────────────────────────
         window.showToast = function(msg, type) {
@@ -283,70 +284,76 @@
             _category = cat;
             document.querySelectorAll('.ob-tab').forEach(b => b.classList.remove('active'));
             event.currentTarget.classList.add('active');
-            _queue = []; _cursor = 0; _current = null; _seenIds = new Set(); _trendingPage = 1;
+            feed.clear(); _current = null; _page = 1; _loading = null;
+            loadFromLibrary();
             loadMore().then(fillCards);
         }
 
-        // ── Fetch trending content ────────────────────────────────────────────
-        async function loadMore() {
-            if (_loading) return;
-            _loading = true;
-            try {
-                let url;
-                if      (_category === 'movies') url = '/api/movies?category=trending&page='   + _trendingPage;
-                else if (_category === 'tv')      url = '/api/tv_shows?category=trending&page=' + _trendingPage;
-                else                              url = '/api/anime?category=top&page='         + _trendingPage;
+        // ── Fetch trending content, until there is something not shown before ──
+        function loadMore() {
+            if (_loading) return _loading;
+            const cat = _category;
+            const request = (async () => {
+                try {
+                    for (let tries = 0; tries < 5 && feed.queue.length < 8; tries++) {
+                        const url = cat === 'movies' ? '/api/movies?category=trending&page=' + _page
+                                  : cat === 'tv'     ? '/api/tv_shows?category=trending&page=' + _page
+                                  :                    '/api/anime?category=top&page=' + _page;
+                        const res  = await fetch(url);
+                        const data = await res.json().catch(() => ({}));
+                        if (cat !== _category) return;
+                        if (!res.ok) throw new Error(data.error);
+                        _loadFailed = false;
+                        _page++;
+                        const items = data.movies || data.shows || data.anime || [];
+                        if (!items.length) break;
+                        feed.add(items.map(item => ({ ...item, _cat: cat })));
+                        feed.rank();
+                    }
+                } catch(e) {
+                    _loadFailed = true;
+                    console.error('onboarding fetch error', e);
+                    window.showToast(e.message || 'Could not load titles. Please try again.', 'error');
+                }
+            })().finally(() => { if (_loading === request) _loading = null; });
+            return _loading = request;
+        }
 
+        // ── Titles like one you picked go into the feed ───────────────────────
+        async function addSimilar(cat, id) {
+            try {
+                const url = cat === 'anime' ? `/api/anime/${id}/recommendations`
+                    : `/api/recommendations?media_type=${cat === 'movies' ? 'movie' : 'tv'}&media_id=${id}`;
                 const res  = await fetch(url);
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(data.error);
-                _loadFailed = false;
-                _trendingPage++;
-                const items = data.movies || data.shows || data.anime || [];
-                const seen  = new Set(_queue.map(_itemId));
-                items.forEach(item => {
-                    item._cat = _category;
-                    if (!_seenIds.has(_itemId(item))) { _queue.push(item); _seenIds.add(_itemId(item)); }
-                });
+                const data = await res.json();
+                if (cat !== _category) return;
+                feed.add((data.results || []).slice(0, 10).map(r => ({ ...r, _cat: cat })), 2);
+                feed.rank();
             } catch(e) {
-                _loadFailed = true;
-                console.error('onboarding fetch error', e);
-                window.showToast(e.message || 'Could not load titles. Please try again.', 'error');
-            } finally {
-                _loading = false;
+                console.warn('rec fetch error', e);
             }
         }
 
-        // ── Fetch recommendations for an item and inject into queue ───────────
-        async function _injectRecommendations(item, insertAt) {
-            if (_fetchingRecs) return;
-            _fetchingRecs = true;
-            try {
-                const id  = _itemId(item);
-                const cat = item._cat;
-                let recs  = [];
+        // ── What you saved before: never shown again, and a head start ────────
+        function _skippedKey() { return 'wn_skipped_' + _userId; }
+        function _skipped() {
+            try { return JSON.parse(localStorage.getItem(_skippedKey())) || []; } catch { return []; }
+        }
 
-                if (cat === 'anime') {
-                    const res  = await fetch(`/api/anime/${id}/recommendations`);
-                    const data = await res.json();
-                    recs = (data.results || []).slice(0, 10).map(r => ({ ...r, _cat: 'anime' }));
-                } else {
-                    const type = cat === 'movies' ? 'movie' : 'tv';
-                    const res  = await fetch(`/api/recommendations?media_type=${type}&media_id=${id}`);
-                    const data = await res.json();
-                    recs = (data.results || []).slice(0, 10).map(r => ({ ...r, _cat: cat }));
-                }
+        async function loadLibrary() {
+            const session = await checkAuth();
+            _userId = session?.user?.id || '';
+            _skipped().forEach(key => feed.markSeen(key));
+            const lists = await Promise.all([getWatchlist(), getWatched(), getWatching()]);
+            _library = lists.flatMap(list => list.success ? list.data : [])
+                .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+            _library.forEach(row => feed.markSeen(feedKey(row.media_type, row.media_id)));
+        }
 
-                if (recs.length === 0) return;
-                const seen    = new Set(_queue.map(_itemId));
-                const fresh   = recs.filter(r => !seen.has(_itemId(r)));
-                const at      = Math.min(insertAt, _queue.length);
-                _queue.splice(at, 0, ...fresh);
-            } catch(e) {
-                console.warn('rec fetch error', e);
-            } finally {
-                _fetchingRecs = false;
-            }
+        function loadFromLibrary() {
+            const type = _category === 'movies' ? 'movie' : _category;
+            _library.filter(row => row.media_type === type).slice(0, 3)
+                .forEach(row => addSimilar(_category, row.media_id));
         }
 
         // ── Card helpers ──────────────────────────────────────────────────────
@@ -381,11 +388,11 @@
         }
 
         function fillCards() {
-            if (_queue.length < 5 && !_loading) loadMore();
-            _current = _queue[0] || null;
+            if (feed.queue.length < 8 && !_loading && !_loadFailed) loadMore().then(() => { if (!_current) fillCards(); });
+            _current = feed.queue[0] || null;
             _fillCard('obCard0', _current);
-            _fillCard('obCard1', _queue[1] || null);
-            _fillCard('obCard2', _queue[2] || null);
+            _fillCard('obCard1', feed.queue[1] || null);
+            _fillCard('obCard2', feed.queue[2] || null);
 
             ['obCard0','obCard1','obCard2'].forEach(id => {
                 document.getElementById(id).classList.remove('exit-left','exit-right');
@@ -399,34 +406,29 @@
             hint.textContent = !_current && _loadFailed
                 ? 'These titles could not be loaded. Try another tab, or come back in a few minutes.'
                 : '← Swipe or use buttons below →';
-            if (!_current && !_loadFailed) showDone();
+            if (!_current && !_loadFailed && !_loading) showDone();
         }
 
         // ── Rate / act on item ────────────────────────────────────────────────
         async function rateItem(action) {
-            if (!_current) return;
+            if (!_current || _busy) return;
+            _busy = true;
             const item = _current;
-            _queue.shift();
+            feed.next();
+            feed.learn(item, action);
+            feed.rank();
 
             // Animate top card out
             const top = document.getElementById('obCard0');
             top.classList.add(action === 'skip' ? 'exit-left' : 'exit-right');
-            setTimeout(fillCards, 340);
+            setTimeout(() => { _busy = false; fillCards(); }, 340);
 
             if (action === 'skip') {
-                _skipStreak++;
-                // After 3 consecutive skips, inject recs from the last rated item at the front
-                if (_skipStreak >= 3 && _lastRated) {
-                    _skipStreak = 0;
-                    _injectRecommendations(_lastRated, 0);
-                }
+                localStorage.setItem(_skippedKey(), JSON.stringify([..._skipped(), itemKey(item)].slice(-500)));
             } else {
-                _skipStreak   = 0;
-                _lastRated    = item;
                 _rated++;
                 updateProgress();
-                // Inject recommendations after the current 2 queued cards (position 2)
-                _injectRecommendations(item, 2);
+                addSimilar(item._cat, _itemId(item));
             }
 
             // Persist to Supabase (best-effort)
@@ -448,15 +450,11 @@
                     window.showToast(saved.error || 'Your picks could not be saved.', 'error');
                 }
             } catch(e) { console.warn('save error', e); }
-
-            if (_rated >= GOAL) finishOnboarding();
         }
 
         // ── Progress ──────────────────────────────────────────────────────────
         function updateProgress() {
-            const pct = Math.min(100, (_rated / GOAL) * 100);
-            document.getElementById('obProgress').style.width = pct + '%';
-            document.getElementById('obProgressText').textContent = _rated + ' rated';
+            document.getElementById('obProgressText').textContent = _rated + ' picked';
         }
 
         function showDone() {
@@ -489,7 +487,9 @@
 
         function _startOnboarding() {
             _hideLoading();
-            loadMore().then(() => { fillCards(); _setupSwipe(); });
+            loadLibrary().catch(e => console.warn('library error', e))
+                .then(() => { loadFromLibrary(); return loadMore(); })
+                .then(() => { fillCards(); _setupSwipe(); });
         }
 
         // ── Init: auth guard then start ───────────────────────────────────────
