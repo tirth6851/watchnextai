@@ -117,3 +117,17 @@ html[data-theme="dark"] #watchlistBtn.active { background:var(--accent); border-
 }
 
 .icon-btn { border-radius:0; border:2px solid var(--fg); }
+
+/* streaming platform filter */
+.provider-bar { margin:18px 0 6px; border-top:3px solid var(--fg); padding-top:10px; }
+.provider-bar[hidden], .pay-choice[hidden] { display:none; }
+.provider-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; }
+.provider-head h2 { margin:0; font-size:1.5rem; }
+.provider-head select { min-height:44px; max-width:220px; padding:0 8px; background:var(--bg); color:var(--fg); border:2px solid var(--fg); border-radius:0; }
+.provider-list { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.provider-btn, .pay-btn { min-height:44px; display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border:2px solid var(--border); background:transparent; color:var(--fg); font-weight:700; cursor:pointer; }
+.provider-btn img { width:28px; height:28px; }
+.provider-btn:hover, .pay-btn:hover { border-color:var(--fg); }
+.provider-btn[aria-pressed="true"], .pay-btn[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+.pay-choice { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.provider-credit { margin:0; font-size:.85rem; color:var(--fg-muted); }

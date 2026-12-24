@@ -41,6 +41,7 @@ All routes and business logic in one file (~900 lines). Two categories:
 
 Key API groups:
 - `/api/movies`, `/api/tv_shows`, `/api/anime` — paginated content lists with category/genre/search params
+- `/api/providers`, `/api/regions` — streaming platforms per country (JustWatch data, credit required). `/api/movies` and `/api/tv_shows` take `provider`, `region` and `pay=free|paid`; UI in `static/js/providers.js`
 - `/api/movie/<id>`, `/api/tv/<id>` — details, trailers, credits, watch providers, reviews
 - `/api/person/<id>` — cast/crew details and filmography
 - `/api/recommendations` — personalized recs (requires user JWT), delegates to `recommender.py`

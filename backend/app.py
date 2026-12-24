@@ -87,6 +87,7 @@ if not TMDB_API_KEY:
 _TMDB_ROUTE_PREFIXES = (
     "/api/movies", "/api/tv_shows", "/api/movie/", "/api/tv/",
     "/api/person/", "/api/genres", "/api/autocomplete",
+    "/api/providers", "/api/regions",
     "/api/search", "/api/recommendations",
 )
 
@@ -292,21 +293,84 @@ def movie_detail(movie_id):
     return _detail_page("movie_detail.html", status, movie_id=movie_id, page=page, seed=seed)
 
 
+# "Free or with ads" and "Paid", as TMDB monetization types ("|" means OR).
+PAY_TYPES = {"free": "free|ads", "paid": "flatrate|rent|buy"}
+DEFAULT_REGION = "US"
+
+
+def _region():
+    """The requested country, else the visitor's (set by Vercel), else the US."""
+    for value in (request.args.get("region"), request.headers.get("x-vercel-ip-country")):
+        if value and re.fullmatch(r"[A-Za-z]{2}", value):
+            return value.upper()
+    return DEFAULT_REGION
+
+
+def _provider_filter():
+    """Discover parameters for the chosen streaming platform, or {} when none is chosen."""
+    provider = request.args.get("provider", type=int)
+    if not provider or provider < 1:
+        return {}
+    params = {"with_watch_providers": provider, "watch_region": _region()}
+    pay = PAY_TYPES.get(request.args.get("pay", ""))
+    if pay:
+        params["with_watch_monetization_types"] = pay
+    return params
+
+
+def _discover_filtered(media_type, category, page):
+    """Discover by genre and/or platform. Returns None when neither filter is set."""
+    params = _provider_filter()
+    genre_id = request.args.get("genre_id", "")
+    if category == "search" or not (params or genre_id):
+        return None
+    params["sort_by"] = "popularity.desc"
+    if genre_id:
+        params["with_genres"] = genre_id
+    if params.get("with_watch_providers") and category == "top_rated":
+        params.update({"sort_by": "vote_average.desc", "vote_count.gte": 200})
+    return tmdb_get(f"/discover/{media_type}", page=page, include_adult="false", **params)
+
+
+@app.route("/api/providers")
+def get_providers():
+    media_type = request.args.get("type", "movie")
+    if media_type not in ("movie", "tv"):
+        return jsonify({"providers": [], "error": "type must be movie or tv"}), 400
+    region = _region()
+    data, err = tmdb_get(f"/watch/providers/{media_type}", watch_region=region)
+    if err:
+        return jsonify({"providers": [], "region": region, "error": err}), 502
+    results = sorted(
+        (data or {}).get("results", []),
+        key=lambda p: p.get("display_priorities", {}).get(region, p.get("display_priority", 999)),
+    )
+    return jsonify({"region": region, "providers": [
+        {"id": p.get("provider_id"), "name": p.get("provider_name"), "logo": p.get("logo_path")}
+        for p in results
+    ]})
+
+
+@app.route("/api/regions")
+def get_regions():
+    data, err = tmdb_get("/watch/providers/regions")
+    if err:
+        return jsonify({"regions": [], "error": err}), 502
+    regions = sorted(
+        ({"code": r.get("iso_3166_1"), "name": r.get("english_name")}
+         for r in (data or {}).get("results", [])),
+        key=lambda r: r["name"] or "",
+    )
+    return jsonify({"regions": regions})
+
+
 @app.route("/api/movies")
 def get_movies():
     category = request.args.get("category", "popular")
     page = request.args.get("page", 1, type=int)
-    genre_id = request.args.get("genre_id", "")
-
-    if genre_id and category != "search":
-        data, err = tmdb_get(
-            "/discover/movie",
-            page=page,
-            sort_by="popularity.desc",
-            include_adult="false",
-            include_video="false",
-            with_genres=genre_id,
-        )
+    filtered = _discover_filtered("movie", category, page)
+    if filtered:
+        data, err = filtered
         if err:
             return jsonify({"movies": [], "error": err}), 502
         return jsonify({"movies": (data or {}).get("results", [])})
@@ -476,16 +540,9 @@ def tv_detail(tv_id):
 def get_tv_shows():
     category = request.args.get("category", "popular")
     page = request.args.get("page", 1, type=int)
-    genre_id = request.args.get("genre_id", "")
-
-    if genre_id and category != "search":
-        data, err = tmdb_get(
-            "/discover/tv",
-            page=page,
-            sort_by="popularity.desc",
-            include_adult="false",
-            with_genres=genre_id,
-        )
+    filtered = _discover_filtered("tv", category, page)
+    if filtered:
+        data, err = filtered
         if err:
             return jsonify({"shows": [], "error": err}), 502
         return jsonify({"shows": (data or {}).get("results", [])})

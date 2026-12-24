@@ -7,6 +7,8 @@ const state = {
   currentContentType: "movies",
   isGlobalSearch: false,
   currentGenreId: null,
+  providerId: null, // streaming platform; see providers.js
+  pay: "",          // "", "free" or "paid"
 };
 
 // Genre maps loaded once at startup: { movie: {28: "Action", ...}, tv: {...} }
@@ -201,6 +203,7 @@ function updateHeader() {
     pageHint.textContent = "Searching the full library.";
     return;
   }
+  if (providerHeader()) return;
   if (state.currentContentType === "movies") {
     pageTitle.textContent = movieTitles[state.currentCategory] || "Movies";
     pageHint.textContent = movieHints[state.currentCategory] || "Browse the library.";
@@ -357,6 +360,7 @@ async function fetchMovies(page, signal) {
   const params = new URLSearchParams({ page: String(page), category });
   if (state.currentQuery) params.set("query", state.currentQuery);
   if (state.currentGenreId && !state.currentQuery) params.set("genre_id", String(state.currentGenreId));
+  if (!state.currentQuery) addProviderParams(params);
 
   const response = await fetch(`/api/movies?${params.toString()}`, { signal });
   if (!response.ok) {
@@ -371,6 +375,7 @@ async function fetchTvShows(page, signal) {
   const params = new URLSearchParams({ page: String(page), category });
   if (state.currentQuery) params.set("query", state.currentQuery);
   if (state.currentGenreId && !state.currentQuery) params.set("genre_id", String(state.currentGenreId));
+  if (!state.currentQuery) addProviderParams(params);
 
   const response = await fetch(`/api/tv_shows?${params.toString()}`, { signal });
   if (!response.ok) {
@@ -459,7 +464,7 @@ async function loadContent({ page, replace = false } = {}) {
       if (replace) container.innerHTML = "";
       if (!items.length) {
         state.hasMore = false;
-        if (loading) loading.textContent = "No more movies to load.";
+        if (loading) loading.textContent = emptyMessage("movies", replace);
       } else {
         items.forEach((m) => container.appendChild(renderMovieCard(m)));
         if (loading) loading.style.display = "none";
@@ -471,7 +476,7 @@ async function loadContent({ page, replace = false } = {}) {
       if (replace) container.innerHTML = "";
       if (!items.length) {
         state.hasMore = false;
-        if (loading) loading.textContent = "No more shows to load.";
+        if (loading) loading.textContent = emptyMessage("shows", replace);
       } else {
         items.forEach((s) => container.appendChild(renderTvCard(s)));
         if (loading) loading.style.display = "none";
@@ -587,6 +592,7 @@ function handleCategoryClick(event) {
 
 // Genre bar management
 async function loadGenreBar(type) {
+  syncProviderBar();
   const bar = document.getElementById("genreBar");
   if (!bar) return;
   if (type === "anime" || type === "foryou") {
@@ -620,6 +626,7 @@ async function loadGenreBar(type) {
 // Genre chips filter one content type, so they do nothing during a cross-type search.
 // Hide them while a global search is active and bring them back when it ends.
 function syncGenreBar() {
+  syncProviderBar();
   const bar = document.getElementById("genreBar");
   if (!bar) return;
   const type = state.currentContentType;
@@ -853,6 +860,7 @@ function handleContentTypeClick(event) {
     if (navLinks) navLinks.querySelectorAll(".nav-link").forEach((b) => (b.style.display = "none"));
     const bar = document.getElementById("genreBar");
     if (bar) bar.style.display = "none";
+    syncProviderBar();
     pageTitle.textContent = "For You";
     pageHint.textContent = "Personalised picks based on your watch history.";
     loadSuggestions();
@@ -1036,6 +1044,7 @@ if (container) {
     if (navLinks) navLinks.querySelectorAll(".nav-link").forEach((b) => (b.style.display = "none"));
     const bar = document.getElementById("genreBar");
     if (bar) bar.style.display = "none";
+    syncProviderBar();
     const sugSection = document.getElementById("suggestionsSection");
     if (sugSection) sugSection.style.display = "block";
     if (pageTitle) pageTitle.textContent = "For You";

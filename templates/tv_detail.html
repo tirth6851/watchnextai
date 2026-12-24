@@ -520,7 +520,8 @@
                 const res = await fetch(`/api/tv/${tvId}/watch-providers`);
                 if (!res.ok) return;
                 const data = await res.json();
-                const region = (navigator.language || 'en-US').split('-')[1] || 'US';
+                // The country picked on the browse page wins over the browser's language.
+                const region = localStorage.getItem('wn_region') || (navigator.language || 'en-US').split('-')[1] || 'US';
                 const regionData = data[region] || data['US'];
                 if (!regionData) return;
                 const { flatrate = [], rent = [], buy = [], link } = regionData;

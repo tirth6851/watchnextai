@@ -85,6 +85,20 @@
 
     <div class="genre-bar" id="genreBar" style="display:none;"></div>
 
+    <section class="provider-bar" id="providerBar" aria-label="Streaming platform" hidden>
+      <div class="provider-head">
+        <h2>Where to watch</h2>
+        <label>Country <select id="regionSelect"></select></label>
+      </div>
+      <div class="provider-list" id="providerList"></div>
+      <div class="pay-choice" id="payChoice" role="group" aria-label="Price" hidden>
+        <button type="button" class="pay-btn" data-pay="">Any price</button>
+        <button type="button" class="pay-btn" data-pay="free">Free or with ads</button>
+        <button type="button" class="pay-btn" data-pay="paid">Paid</button>
+      </div>
+      <p class="provider-credit">Streaming availability data from JustWatch.</p>
+    </section>
+
     <section class="grid" id="movie-container">
       {% for movie in movies %}
         <article class="card movie-card" data-title="{{ movie.title|default('')|lower }}">
@@ -169,6 +183,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.3/dist/umd/supabase.min.js"></script>
   <script src="{{ url_for('static', filename='js/util.js') }}"></script>
   <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/providers.js') }}"></script>
   <script src="{{ url_for('static', filename='js/script.js') }}"></script>
   <script src="{{ url_for('static', filename='js/auth-modal.js') }}"></script>
 </body>
