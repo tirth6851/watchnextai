@@ -497,6 +497,8 @@
             // 1. Already signed in?
             const session = await checkAuth();
             if (session) { _startOnboarding(); return; }
+            // 2FA account back from Google: the home page asks for the code.
+            if (mfaPending) { window.location.href = '/'; return; }
 
             // 2. Email confirmation link lands here (#access_token in hash)
             if (window.location.hash.includes('access_token')) {
