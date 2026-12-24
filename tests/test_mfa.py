@@ -59,9 +59,12 @@ class BrowserMfaTests(unittest.TestCase):
             body = base64.urlsafe_b64encode(json.dumps({"amr": [{"method": method}]}).encode()).decode().rstrip("=")
             return {"access_token": f"x.{body}.y", "user": {"id": "u1"}}
 
+        app_on = [{"status": "verified"}]
+        both = session("password")
+        both["user"]["factors"] = app_on
         # [session, rows in email_2fa, or None when the table cannot be read]
         cases = [(session("password"), [{}]), (session("oauth"), [{}]), (session("otp"), [{}]),
-                 (session("password"), []), (session("password"), None)]
+                 (session("password"), []), (session("password"), None), (both, [{}]), (both, [])]
         out = frontend.FrontendTests.run_js(
             self,
             "globalThis.window = globalThis; let current, rows;"
@@ -78,7 +81,7 @@ class BrowserMfaTests(unittest.TestCase):
                 }}
                 console.log(JSON.stringify(results));
             }})(); }}""")
-        self.assertEqual(out, ["email", "email", "", "", ""])
+        self.assertEqual(out, ["email", "email", "", "", "", "email", "app"])
 
 
 if __name__ == "__main__":

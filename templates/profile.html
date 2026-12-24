@@ -434,6 +434,7 @@
                 if (!r.success) { window.showToast(r.error || 'Failed to disable 2FA.', 'error'); return; }
                 window.showToast('2FA disabled.');
                 await loadMfaSecurity();
+                await loadEmailCodes();
             } else {
                 // Enable — start enrollment
                 btn.disabled = true;
@@ -461,6 +462,7 @@
             document.getElementById('mfaEnrollBox').style.display = 'none';
             window.showToast('2FA enabled! Your account is now more secure. ');
             await loadMfaSecurity();
+            await loadEmailCodes();
         }
 
         // ── Email codes (the other second step; one is used at a time) ────────
@@ -475,14 +477,14 @@
             if (card.hidden) return;
             const app = factors.totp?.some(f => f.status === 'verified');
             const btn = document.getElementById('emailCodeBtn');
-            btn.hidden = app;
+            btn.hidden = app && !on;
             btn.textContent = on ? 'Turn off' : 'Turn on';
             btn.dataset.on = on ? '1' : '';
             document.getElementById('emailCodeStatus').textContent = app
                 ? 'Turn off the authenticator app first to use email codes.'
                 : on ? '✓ On — we email a code each time you sign in' : 'Off — get a code by email each time you sign in';
-            document.getElementById('mfaBtn').disabled = !!on;
-            if (on) document.getElementById('mfaStatus').textContent = 'Turn off email codes first to use an app';
+            document.getElementById('mfaBtn').disabled = !!on && !app;
+            if (on && !app) document.getElementById('mfaStatus').textContent = 'Turn off email codes first to use an app';
         }
 
         async function handleEmailCodes() {

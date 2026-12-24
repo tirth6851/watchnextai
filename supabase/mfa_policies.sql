@@ -1,5 +1,5 @@
--- Two-step sign-in, enforced by the database. NOT applied automatically: run it in the
--- Supabase SQL Editor. Accounts with neither an authenticator app nor email codes are unaffected.
+-- Two-step sign-in, enforced by the database. Nothing runs this automatically: apply changes
+-- in the Supabase SQL Editor. Accounts with neither an authenticator app nor email codes are unaffected.
 
 -- Accounts that chose to get a code by email at sign-in.
 CREATE TABLE IF NOT EXISTS public.email_2fa (
@@ -24,15 +24,14 @@ CREATE POLICY "email_2fa_on" ON public.email_2fa FOR INSERT TO authenticated
 CREATE POLICY "email_2fa_off" ON public.email_2fa FOR DELETE TO authenticated
   USING (auth.uid() = user_id AND public.email_proven());
 
+-- Every method that is on is required. Anyone with the password can add an authenticator app,
+-- so an app code must never stand in for the emailed one.
 CREATE OR REPLACE FUNCTION public.mfa_satisfied() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-  SELECT CASE
-    WHEN EXISTS (SELECT 1 FROM auth.mfa_factors WHERE user_id = auth.uid() AND status = 'verified')
-      THEN coalesce(auth.jwt()->>'aal', 'aal1') = 'aal2'
-    WHEN EXISTS (SELECT 1 FROM public.email_2fa WHERE user_id = auth.uid())
-      THEN public.email_proven()
-    ELSE true
-  END;
+  SELECT (coalesce(auth.jwt()->>'aal', 'aal1') = 'aal2'
+          OR NOT EXISTS (SELECT 1 FROM auth.mfa_factors WHERE user_id = auth.uid() AND status = 'verified'))
+     AND (public.email_proven()
+          OR NOT EXISTS (SELECT 1 FROM public.email_2fa WHERE user_id = auth.uid()));
 $$;
 
 CREATE POLICY "watchlist_mfa" ON watchlist AS RESTRICTIVE FOR ALL TO authenticated USING (public.mfa_satisfied());

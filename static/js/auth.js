@@ -74,13 +74,13 @@ async function emailCodesOn(session) {
     }
 }
 
-// Which second step the session still owes: 'app', 'email' or ''. Makes a request, so never
+// Which second step the session still owes: 'app', 'email' or ''. Every method that is on is
+// required, email first: an emailed code opens a new session that has not seen the app yet. Makes a request, so never
 // await it directly inside an auth callback.
 async function secondStep(session) {
     if (!session) return '';
-    if (session.user?.factors?.some((f) => f.status === 'verified')) return needsMfa(session) ? 'app' : '';
-    if (provedEmail(session)) return '';
-    return (await emailCodesOn(session)) ? 'email' : '';
+    if (!provedEmail(session) && await emailCodesOn(session)) return 'email';
+    return needsMfa(session) ? 'app' : '';
 }
 // Set by checkAuth, so the sign-in modal can ask for the code.
 let mfaPending = false;
