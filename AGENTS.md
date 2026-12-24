@@ -3,6 +3,8 @@
 ## Project Structure & Module Organization
 `backend/app.py` contains the Flask app, page routes, and `/api/*` endpoints. `backend/recommender.py` holds recommendation logic. `api/index.py` is the Vercel entry point that imports the Flask app. Movie, TV and anime pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt` and `/sitemap.xml` use `SITE_URL` (optional env var).
 
+`/api/providers` and `/api/regions` list streaming platforms per country (JustWatch data, credit required). `/api/movies` and `/api/tv_shows` take `provider`, `region` and `pay=free|paid`; the UI is in `static/js/providers.js`.
+
 UI files live in `templates/` (Jinja2 pages) and `static/` (`static/js/` for browser logic, `static/css/style.css` for global styles). Database schema and RLS policies live in `supabase/schema.sql`. Keep new server code in `backend/`, not `api/`, unless it is Vercel-specific wiring.
 
 Repository-specific agent notes also exist in `CLAUDE.md`. Keep `AGENTS.md` aligned with it when workflow, architecture, or local command guidance changes.

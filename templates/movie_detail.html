@@ -406,10 +406,12 @@
                 const region = localStorage.getItem('wn_region') || (navigator.language || 'en-US').split('-')[1] || 'US';
                 const regionData = data[region] || data['US'];
                 if (!regionData) return;
-                const { flatrate = [], rent = [], buy = [], link } = regionData;
-                if (!flatrate.length && !rent.length && !buy.length) return;
+                const { flatrate = [], free = [], ads = [], rent = [], buy = [], link } = regionData;
+                if (![flatrate, free, ads, rent, buy].some(list => list.length)) return;
                 const groups = [
                     { label: 'Stream', providers: flatrate },
+                    { label: 'Free', providers: free },
+                    { label: 'Free with ads', providers: ads },
                     { label: 'Rent', providers: rent },
                     { label: 'Buy', providers: buy }
                 ].filter(g => g.providers.length);
@@ -423,7 +425,7 @@
                                 ${escapeHtml(p.provider_name)}
                             </a>`).join('')}
                         </div>
-                    </div>`).join('');
+                    </div>`).join('') + '<p style="font-size:.8rem;color:var(--fg-muted);margin:0">Streaming availability data from JustWatch.</p>';
                 document.getElementById('providersSection').style.display = 'block';
             } catch {}
         }

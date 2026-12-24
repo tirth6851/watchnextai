@@ -131,3 +131,7 @@ html[data-theme="dark"] #watchlistBtn.active { background:var(--accent); border-
 .provider-btn[aria-pressed="true"], .pay-btn[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
 .pay-choice { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
 .provider-credit { margin:0; font-size:.85rem; color:var(--fg-muted); }
+@media (max-width:520px) {
+  .provider-list { flex-wrap:nowrap; overflow-x:auto; padding-bottom:6px; }
+  .provider-btn { flex:none; white-space:nowrap; }
+}

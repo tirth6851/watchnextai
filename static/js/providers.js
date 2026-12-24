@@ -86,6 +86,8 @@ function selectProvider(provider) {
   state.providerId = provider ? provider.id : null;
   providerName = provider ? provider.name : "";
   if (!provider) state.pay = "";
+  // Remember the country being shown, so film and series pages use the same one.
+  if (provider && providerRegion) localStorage.setItem("wn_region", providerRegion);
   applyProviderChange();
 }
 
