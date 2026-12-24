@@ -10,10 +10,10 @@
 
         .ob-hero {
             text-align: center;
-            padding: 3rem 1rem 1.5rem;
+            padding: 1rem .5rem 0;
         }
-        .ob-hero h1 { font-size: clamp(1.5rem, 4vw, 2.4rem); margin: 0 0 .5rem; }
-        .ob-hero p  { color: var(--fg-muted, #94a3b8); margin: 0 0 .5rem; font-size: 1rem; }
+        .ob-hero h1 { font-size: clamp(1.25rem, 4vw, 1.7rem); margin: 0 0 .25rem; }
+        .ob-hero p  { color: var(--fg-muted, #94a3b8); margin: 0; font-size: .9rem; }
         .ob-progress-bar {
             width: min(340px, 80vw); height: 6px;
             background: var(--border); border-radius: 999px;
@@ -26,13 +26,13 @@
         .ob-progress-text:empty { display: none; }
         .ob-progress-text {
             text-align: center; font-size: .78rem; color: var(--fg-muted, #94a3b8);
-            margin: .4rem 0 2rem;
+            margin: .25rem 0 .6rem;
         }
 
         /* Card stack */
         .ob-stage {
             position: relative;
-            --poster-w: min(320px, 88vw, 40vh);
+            --poster-w: max(150px, min(320px, 88vw, calc((100dvh - 460px) / 1.5)));
             width: var(--poster-w);
             height: calc(var(--poster-w) * 1.5 + 68px);
             margin: 0 auto;
@@ -74,7 +74,7 @@
         /* Action buttons */
         .ob-actions {
             display: flex; gap: .65rem; justify-content: center;
-            margin: 1.6rem 0 1rem; flex-wrap: wrap;
+            margin: .8rem 0 1rem; flex-wrap: wrap;
         }
         .ob-btn {
             padding: .6rem 1.1rem; border-radius: 999px;
@@ -105,6 +105,8 @@
             transition: all .15s;
         }
         .ob-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+        /* the drag hint costs height and the buttons say it already */
+        .ob-hint { display: none; }
         /* 44px tap targets */
         .ob-tab { min-height: 44px; display: inline-flex; align-items: center; }
         .ob-btn { min-height: 44px; }
