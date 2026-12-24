@@ -17,6 +17,31 @@ let _otpEmail       = '';   // email used in OTP / forgot flows
 let _otpType        = '';   // 'signup' | 'recovery'
 let _mfaFactorId    = '';
 let _mfaChallengeId = '';
+let _mfaThen        = '';   // 'set-password' when the code is part of a password reset
+let _mfaPrompt      = null; // the challenge being requested, so it is only asked for once
+
+// Ask for the authenticator code. Until it is entered, checkAuth() reports signed out.
+function promptMfa(then) {
+  if (then) _mfaThen = then;
+  if (_authMode === 'mfa' && document.getElementById('authModal')?.classList.contains('open')) {
+    return Promise.resolve();
+  }
+  _mfaPrompt ??= (async () => {
+    const factors = await mfaListFactors();
+    const factor = factors.totp?.[0];
+    const challenge = factor ? await mfaChallenge(factor.id) : factors;
+    if (factor && challenge.success) {
+      _mfaFactorId = factor.id;
+      _mfaChallengeId = challenge.challengeId;
+      openAuthModal('mfa');
+    } else {
+      openAuthModal('signin');
+      const errEl = document.getElementById('authError');
+      if (errEl) errEl.textContent = challenge.error || 'Could not start the 2FA check. Please sign in again.';
+    }
+  })().finally(() => { _mfaPrompt = null; });
+  return _mfaPrompt;
+}
 
 // ─── Open / Close ─────────────────────────────────────────────────────────────
 function openAuthModal(mode) {
@@ -278,7 +303,10 @@ function _applyAuthMode(mode) {
       el('authOtp') && (el('authOtp').value = '');
       text('authOtpLabel', 'Authenticator Code');
       text('authOtpHint',  'Enter the 6-digit code from your authenticator app.');
-      if (toggleRow) toggleRow.style.display = 'none';
+      if (toggleRow) toggleRow.style.display = '';
+      text('authToggleText', 'Not your account?');
+      text('authToggleBtn', 'Sign out');
+      el('authToggleBtn') && (el('authToggleBtn').onclick = async () => { await signOut(); window.location.reload(); });
       setTimeout(() => el('authOtp')?.focus(), 80);
       break;
   }
@@ -326,10 +354,14 @@ document.addEventListener('DOMContentLoaded', function () {
     supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         _ensureExtraFields();
-        openAuthModal('set-password');
+        // Deferred: Supabase calls made directly in this callback can deadlock.
+        if (needsMfa(session)) setTimeout(() => promptMfa('set-password'), 0);
+        else openAuthModal('set-password');
       }
       // OAuth redirect (e.g. Google) — close modal if open, refresh UI
-      if (event === 'SIGNED_IN' && session) {
+      if (event === 'SIGNED_IN' && session && needsMfa(session)) {
+        setTimeout(updateAuthUI, 0); // asks for the code
+      } else if (event === 'SIGNED_IN' && session) {
         closeAuthModal();
         updateAuthUI();
         // If this is a brand-new OAuth user (no onboarding yet), redirect
@@ -419,21 +451,8 @@ async function _handleSignInOrUp() {
     } else {
       const result = await signIn(email, password);
       if (!result.success) { if (errEl) errEl.textContent = result.error; return; }
-      // Check if MFA step is required
-      if (supabase) {
-        const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-        if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
-          const factors = await mfaListFactors();
-          const factor  = factors.totp?.[0];
-          if (factor) {
-            const ch = await mfaChallenge(factor.id);
-            if (ch.success) {
-              _mfaFactorId = factor.id; _mfaChallengeId = ch.challengeId;
-              _applyAuthMode('mfa'); return;
-            }
-          }
-        }
-      }
+      await checkAuth();
+      if (mfaPending) { await promptMfa(); return; }
       closeAuthModal(); updateAuthUI();
       showSuccessPopup('Signed in successfully! ', '✓');
     }
@@ -476,8 +495,10 @@ async function _handleOtp() {
     if (_otpType === 'signup') {
       closeAuthModal(); updateAuthUI(); window.location.href = '/onboarding';
     } else {
-      // Recovery OTP verified — now let them set a new password
-      _applyAuthMode('set-password');
+      // Recovery OTP verified — now let them set a new password (2FA code first, if on)
+      await checkAuth();
+      if (mfaPending) await promptMfa('set-password');
+      else _applyAuthMode('set-password');
     }
   } finally {
     _setLoading(false);
@@ -511,8 +532,9 @@ async function _handleMfa() {
   try {
     const result = await mfaVerify(_mfaFactorId, _mfaChallengeId, code);
     if (!result.success) { if (errEl) errEl.textContent = result.error || 'Invalid code. Try again.'; return; }
-    closeAuthModal(); updateAuthUI();
-    showSuccessPopup('Signed in successfully! ', '✓');
+    if (_mfaThen === 'set-password') { _mfaThen = ''; _applyAuthMode('set-password'); return; }
+    closeAuthModal();
+    window.location.reload(); // load the page again as a signed-in visitor
   } finally {
     _setLoading(false);
   }
@@ -561,7 +583,9 @@ async function updateAuthUI() {
     } else {
       if (greeting)   greeting.style.display = 'none';
       if (profileBtn) profileBtn.style.display = 'none';
-      if (btn) { btn.textContent = 'Sign In'; btn.onclick = openAuthModal; }
+      if (btn) { btn.textContent = 'Sign In'; btn.onclick = () => openAuthModal(); }
+      // Signed in with a password (or Google) but the 2FA code is still missing.
+      if (mfaPending) await promptMfa();
     }
   } catch (err) {
     console.error('updateAuthUI error:', err);

@@ -402,6 +402,10 @@
                 document.getElementById('mfaBtn').style.cssText += ';border-color:#ef4444;color:#ef4444;';
                 document.getElementById('mfaBtn').dataset.factorId = active[0].id;
             } else {
+                // Forget the removed factor, or the button would keep trying to disable it.
+                delete document.getElementById('mfaBtn').dataset.factorId;
+                document.getElementById('mfaBtn').style.borderColor = '';
+                document.getElementById('mfaBtn').style.color = '';
                 document.getElementById('mfaStatus').textContent = 'Not enabled — add extra login protection';
                 document.getElementById('mfaBtn').textContent    = 'Enable 2FA';
             }

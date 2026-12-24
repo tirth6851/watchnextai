@@ -41,6 +41,20 @@ function _friendlyError(error) {
         : message;
 }
 
+// True when the account has 2FA but this session has not entered the code yet. Reads only
+// the session itself, so it is safe to call inside Supabase's auth callbacks.
+function needsMfa(session) {
+    if (!session?.user?.factors?.some((f) => f.status === 'verified')) return false;
+    try {
+        const claims = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        return JSON.parse(atob(claims)).aal !== 'aal2';
+    } catch {
+        return true;
+    }
+}
+// Set by checkAuth, so the sign-in modal can ask for the code.
+let mfaPending = false;
+
 // Check if user is logged in. Refreshing an expired session retries for up to 30s when
 // Supabase is unreachable, so stop waiting after 4s and treat the visitor as signed out.
 async function checkAuth() {
@@ -50,10 +64,13 @@ async function checkAuth() {
         timer = setTimeout(() => { accountsDown = true; resolve(null); }, 4000);
     });
     try {
-        return await Promise.race([
+        const session = await Promise.race([
             supabase.auth.getSession().then(({ data }) => data?.session || null),
             timeout,
         ]);
+        // A password alone does not sign in an account that has 2FA.
+        mfaPending = needsMfa(session);
+        return mfaPending ? null : session;
     } catch {
         return null;
     } finally {
@@ -148,6 +165,13 @@ async function verifyOtp(email, token, type) {
 // ── MFA (TOTP) ────────────────────────────────────────────────────────────────
 
 async function mfaEnroll() {
+    // A setup that was started and abandoned blocks the next one, so clear it first.
+    const { data: existing } = await supabase.auth.mfa.listFactors();
+    for (const factor of existing?.all || []) {
+        if (factor.factor_type === 'totp' && factor.status !== 'verified') {
+            await supabase.auth.mfa.unenroll({ factorId: factor.id });
+        }
+    }
     const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp' });
     if (error) return { success: false, error: _friendlyError(error) };
     return { success: true, id: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
