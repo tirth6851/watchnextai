@@ -258,7 +258,30 @@ def _discover_filtered(media_type, category, page):
         params["with_genres"] = genre_id
     if params.get("with_watch_providers") and category == "top_rated":
         params.update({"sort_by": "vote_average.desc", "vote_count.gte": 200})
-    return tmdb_get(f"/discover/{media_type}", page=page, include_adult="false", **params)
+    data, err = tmdb_get(f"/discover/{media_type}", page=page, include_adult="false", **params)
+    if err or "with_watch_monetization_types" not in params:
+        return data, err
+    data = data or {}
+    results = _priced_on(media_type, data.get("results", []), params)
+    return {"results": results, "more": page < data.get("total_pages", 1)}, None
+
+
+def _priced_on(media_type, titles, params):
+    """The titles the chosen platform itself offers at the chosen price.
+
+    TMDB's discover matches the price type against any platform, so a film rented on
+    Netflix and free elsewhere passes as "free on Netflix". Each listing is checked.
+    """
+    provider, region = params["with_watch_providers"], params["watch_region"]
+    kinds = params["with_watch_monetization_types"].split("|")
+
+    def offered(title):
+        data, _ = tmdb_get(f"/{media_type}/{title['id']}/watch/providers")
+        listing = (data or {}).get("results", {}).get(region, {})
+        return any(p.get("provider_id") == provider for kind in kinds for p in listing.get(kind, []))
+
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        return [title for title, keep in zip(titles, executor.map(offered, titles)) if keep]
 
 
 @app.route("/api/providers")
@@ -302,7 +325,7 @@ def get_movies():
         data, err = filtered
         if err:
             return jsonify({"movies": [], "error": err}), 502
-        return jsonify({"movies": (data or {}).get("results", [])})
+        return jsonify({"movies": (data or {}).get("results", []), "more": (data or {}).get("more", False)})
 
     if category == "search":
         query = request.args.get("query", "")
@@ -474,7 +497,7 @@ def get_tv_shows():
         data, err = filtered
         if err:
             return jsonify({"shows": [], "error": err}), 502
-        return jsonify({"shows": (data or {}).get("results", [])})
+        return jsonify({"shows": (data or {}).get("results", []), "more": (data or {}).get("more", False)})
 
     if category == "search":
         query = request.args.get("query", "")

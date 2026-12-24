@@ -31,6 +31,18 @@ class PlatformFilterTests(unittest.TestCase):
             self.assertEqual(params["with_watch_monetization_types"], "free|ads")
             self.assertEqual(params["with_genres"], "35")
 
+    def test_price_is_checked_against_the_chosen_platform(self):
+        def fake(path, **params):
+            if path == "/discover/movie":
+                return {"results": [{"id": 1}, {"id": 2}], "total_pages": 3}, None
+            free_on = 8 if path == "/movie/2/watch/providers" else 99
+            return {"results": {"US": {"flatrate": [{"provider_id": 8}],
+                                       "ads": [{"provider_id": free_on}]}}}, None
+
+        with patch("backend.app.tmdb_get", side_effect=fake):
+            body = self.client.get("/api/movies?provider=8&region=US&pay=free").get_json()
+        self.assertEqual(body, {"movies": [{"id": 2}], "more": True})
+
     def test_region_defaults_to_visitor_country_then_us(self):
         self.get("/api/movies?provider=8", headers={"x-vercel-ip-country": "IN"})
         self.assertEqual(self.calls[-1][1]["watch_region"], "IN")

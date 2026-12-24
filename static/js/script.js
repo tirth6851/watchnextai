@@ -399,7 +399,11 @@ async function loadContent({ page, replace = false } = {}) {
         if (loading) loading.style.display = "none";
       }
     } else if (state.currentContentType === "movies") {
-      const data = await fetchMovies(page, signal);
+      let data = await fetchMovies(page, signal);
+      // The price check can empty a page while later ones still have matches.
+      for (let i = 0; i < 4 && !data.movies?.length && data.more && !isStale(); i++) {
+        data = await fetchMovies(++page, signal);
+      }
       if (isStale()) return;
       items = data.movies || [];
       if (replace) container.innerHTML = "";
@@ -411,7 +415,10 @@ async function loadContent({ page, replace = false } = {}) {
         if (loading) loading.style.display = "none";
       }
     } else if (state.currentContentType === "tv") {
-      const data = await fetchTvShows(page, signal);
+      let data = await fetchTvShows(page, signal);
+      for (let i = 0; i < 4 && !data.shows?.length && data.more && !isStale(); i++) {
+        data = await fetchTvShows(++page, signal);
+      }
       if (isStale()) return;
       items = data.shows || [];
       if (replace) container.innerHTML = "";
