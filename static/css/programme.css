@@ -1,0 +1,117 @@
+/* Festival-programme look. Loaded after style.css and the page styles. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url(../fonts/archivo-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url(../fonts/archivo-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root, html[data-theme="dark"] {
+  --bg:#0d0f10; --fg:#EEF1F0; --text:#C9CFCD; --muted:#B4BCBA; --fg-muted:#B4BCBA;
+  --card:rgba(238,241,240,.06); --card-bg:rgba(238,241,240,.06); --border:rgba(238,241,240,.28);
+  --primary:#B3261E; --accent:#B3261E; --accent-soft:rgba(238,241,240,.16); --accent-text:#FF8F85;
+  --shadow:none; --radius:0px;
+}
+html[data-theme="light"] {
+  --bg:#EEF1F0; --fg:#15181A; --text:#4C5357; --muted:#4C5357; --fg-muted:#4C5357;
+  --card:#fff; --card-bg:#fff; --border:#C3CAC8;
+  --primary:#B3261E; --accent:#B3261E; --accent-soft:rgba(21,24,26,.08); --accent-text:#B3261E; --shadow:none;
+}
+body { background:var(--bg); font-family:Archivo,"Segoe UI",system-ui,sans-serif; }
+button, input, textarea, select { font-family:inherit; }
+h1, h2, .page-title, .detail-title, .person-name { font-stretch:72%; font-weight:850; letter-spacing:0; }
+a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline:3px solid var(--accent-text); outline-offset:2px; }
+
+/* header */
+.navbar { background:var(--bg); border-bottom:6px solid var(--fg); backdrop-filter:none; }
+.dynamic-bg ~ .navbar { background:transparent; position:relative; }
+.navbar .logo, .navbar .brand-subtitle { display:none !important; }
+.brand-title { font-size:1.6rem; font-weight:900; font-stretch:125%; letter-spacing:-.01em; }
+.navbar .nav-link { border-radius:0; border:0; border-bottom:3px solid transparent; background:transparent; color:var(--fg); box-shadow:none; }
+.navbar .nav-link.active, .navbar .nav-link:hover { background:transparent; border-bottom-color:var(--accent-text); color:var(--fg); box-shadow:none; }
+.pill-btn, .content-type-btn, .genre-chip, .action-btn, .provider-chip, .season-btn { border-radius:0 !important; }
+.pill-btn { border:2px solid var(--fg); background:transparent; color:var(--fg); box-shadow:none; }
+.pill-btn:hover { transform:none; background:var(--accent-soft); }
+.pill-btn--primary, .content-type-btn.active, .genre-chip.active { background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:none; }
+.pill-btn--primary:hover { background:var(--accent); }
+
+/* shared surfaces: square, flat */
+.card, .chip, .search, .modal, .modal input, .modal-submit, .toast, .profile-card, .stat-card, .review-card,
+.cast-card, .more-like-card, .more-like-card img, .person-photo, .person-card img, .foryou-card, .foryou-card img,
+.chatbot-container, .chat-messages, .chat-message, .chat-input, .chat-send-btn, .comment-input, .comment-submit,
+.show-more-btn, .search-dropdown, .trailer-block iframe, .poster, .poster.big { border-radius:0 !important; box-shadow:none; }
+.card:hover { box-shadow:none; }
+
+/* film, series and anime pages */
+.poster.big { border:0; }
+.detail-title { font-size:clamp(2.6rem,6vw,5rem); line-height:.94; font-stretch:66%; font-weight:900; overflow-wrap:break-word; }
+.detail-overview { font-size:1.15rem; max-width:62ch; color:var(--fg); }
+#movieStats .chip, .detail-stats .chip { background:transparent; border:0; padding:0; color:var(--text); font-weight:600; }
+.detail-stats { gap:4px 18px; }
+.action-btn { border:2px solid var(--fg); background:transparent; color:var(--fg); }
+#watchlistBtn { background:var(--accent); border-color:var(--accent); color:#fff; }
+html[data-theme="dark"] #watchlistBtn { background:var(--fg); border-color:var(--fg); color:#15181A; }
+html[data-theme="dark"] #watchlistBtn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+.trailer-block h2, .cast-section h2, .providers-section h2, .more-like-section h2, .reviews-section h2,
+.comments-section h2, .person-filmography h2 { font-size:1.9rem; border-bottom:3px solid var(--fg); padding-bottom:6px; }
+.chatbot-container { background:var(--card); border:2px solid var(--border); }
+.footer { border-top:6px solid var(--fg); }
+.footer-links a, .card-genre-tag { color:var(--accent-text); }
+
+/* homepage */
+.wrap { max-width:1200px; margin-inline:auto; padding-inline:28px; }
+.navbar--home .nav-controls .pill-btn { min-height:40px; }
+.hero { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:56px; padding-top:52px; padding-bottom:56px; }
+.hero h1 { margin:0; font-size:clamp(52px,7.6vw,104px); line-height:.9; font-weight:900; font-stretch:66%; }
+.hero .lede { margin:22px 0 28px; font-size:20px; max-width:34ch; color:var(--text); }
+.hero-search { display:flex; border:3px solid var(--fg); background:#fff; }
+.hero-search input { flex:1; min-width:0; border:0; padding:16px; font-size:17px; background:transparent; color:#15181A; }
+.hero-search button { border:0; background:var(--accent); color:#fff; padding:0 26px; font-weight:700; font-size:17px; cursor:pointer; }
+.lead { background:#15181A; color:#EEF1F0; display:grid; grid-template-columns:46% 1fr; align-self:start; border:1px solid var(--border); }
+.lead[hidden] { display:none; }
+.lead img { width:100%; height:100%; aspect-ratio:2/3; object-fit:cover; display:block; }
+.lead div { padding:18px; display:flex; flex-direction:column; justify-content:flex-end; gap:10px; min-width:0; }
+.lead h3 { margin:0; font-size:34px; line-height:.98; font-stretch:72%; font-weight:800; overflow-wrap:break-word; }
+.lead p { margin:0; font-size:15px; line-height:1.45; }
+.meta { display:flex; flex-wrap:wrap; gap:0 14px; margin:4px 0 0; font-size:14px; color:var(--text); }
+.lead .meta { color:#C9CFCD; }
+.row-section { padding-bottom:52px; }
+.row-head { display:flex; justify-content:space-between; align-items:baseline; gap:16px; border-bottom:3px solid var(--fg); padding-bottom:8px; }
+.row-head h2 { margin:0; font-size:38px; line-height:1; }
+.row-head a { white-space:nowrap; font-weight:700; color:var(--accent-text); display:inline-flex; align-items:center; min-height:44px; }
+.listing, .shelf { list-style:none; margin:0; padding:0; }
+.listing { display:grid; grid-template-columns:1fr 1fr; column-gap:48px; }
+.listing li { border-bottom:1px solid var(--border); min-width:0; }
+.listing a { display:grid; grid-template-columns:44px 82px minmax(0,1fr); gap:14px; padding:18px 0; }
+.listing b { font-size:46px; line-height:.9; color:var(--accent-text); font-stretch:62%; font-weight:900; }
+.listing img { width:82px; aspect-ratio:2/3; object-fit:cover; }
+.listing h3 { margin:0; font-size:21px; line-height:1.15; }
+.listing .syn { margin:6px 0 0; font-size:15px; line-height:1.45; }
+.shelf { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:22px; padding-top:22px; }
+.shelf img { width:100%; aspect-ratio:2/3; object-fit:cover; display:block; margin-bottom:10px; }
+.shelf h3 { margin:0; font-size:17px; line-height:1.2; }
+.shelf a:hover h3, .listing a:hover h3, .lead:hover h3 { text-decoration:underline; text-underline-offset:3px; }
+.row-note { grid-column:1/-1; padding:22px 0; margin:0; max-width:56ch; color:var(--text); }
+@media (max-width:860px) { .hero { grid-template-columns:1fr; gap:34px; padding-top:32px; } .listing { grid-template-columns:1fr; } .shelf { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; } }
+@media (max-width:520px) {
+  .wrap { padding-inline:16px; }
+  .brand-title { font-size:1.35rem; }
+  .listing a { grid-template-columns:34px 68px minmax(0,1fr); gap:10px; }
+  .listing img { width:68px; } .listing b { font-size:36px; }
+  .shelf { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .hero-search { flex-direction:column; } .hero-search button { padding:14px; }
+  .lead h3 { font-size:27px; } .lead .syn { display:none; }
+  .row-head h2 { font-size:30px; }
+}

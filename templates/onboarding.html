@@ -157,6 +157,7 @@
     <script>
         (function(){var t=localStorage.getItem('wn_theme')||'dark';document.documentElement.setAttribute('data-theme',t)})();
     </script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/programme.css') }}" />
 </head>
 <body>
     <nav class="navbar navbar--detail" style="position:relative;">
@@ -183,7 +184,7 @@
 
         <!-- Category tabs -->
         <div class="ob-tabs">
-            <button class="ob-tab active" onclick="switchCategory('movies')">🎬 Movies</button>
+            <button class="ob-tab active" onclick="switchCategory('movies')">Movies</button>
             <button class="ob-tab" onclick="switchCategory('tv')">📺 TV Shows</button>
             <button class="ob-tab" onclick="switchCategory('anime')">🎌 Anime</button>
         </div>
