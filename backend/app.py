@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from backend.indexnow_key import INDEXNOW_KEY
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV_PATH = ROOT / ".env"
@@ -244,6 +245,13 @@ def site_address():
 @limiter.exempt
 def favicon():
     return app.send_static_file("favicon.ico")
+
+
+# IndexNow search engines fetch this to check who submitted a page (tools/indexnow.py).
+@app.route(f"/{INDEXNOW_KEY}.txt")
+@limiter.exempt
+def indexnow_key():
+    return app.response_class(INDEXNOW_KEY, mimetype="text/plain")
 
 
 # A plain summary for AI assistants that look for it. Search engines do not use it.
