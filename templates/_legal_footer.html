@@ -3,12 +3,15 @@
   .legal-footer p { margin:0; font-size:12px; }
   .legal-footer img { width:auto; height:12px; max-width:100%; }
   .legal-footer a { color:var(--accent-text); }
+  .legal-footer .footer-links { flex-wrap:wrap; justify-content:center; }
 </style>
 <div class="legal-footer">
   <img src="{{ url_for('static', filename='img/tmdb-logo.svg') }}" alt="TMDB" width="92" height="12" />
   <p>This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</p>
   <p>Streaming data from JustWatch</p>
   <div class="footer-links">
+    <a href="/about">About</a>
+    <span>|</span>
     <a href="/privacy">Privacy Policy</a>
     <span>|</span>
     <a href="/terms">Terms &amp; Conditions</a>

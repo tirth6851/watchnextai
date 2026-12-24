@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  {% include "_icons.html" %}
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {% include "_seo.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+    <script>
+        (function(){var t=localStorage.getItem('wn_theme')||'dark';document.documentElement.setAttribute('data-theme',t)})();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/programme.css') }}" />
+    <style>
+        .about h3 { margin:1.5rem 0 .5rem; font-size:1.05rem; }
+        .about ol { margin:0 0 1rem 2rem; }
+        .about a { color:var(--accent-text); }
+        .about a.pill-btn { color:var(--fg); }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar--detail">
+        <div class="nav-brand">
+            <a href="/" class="nav-brand-link">
+                <div class="logo"></div>
+                <div class="brand-text">
+                    <div class="brand-title">WatchNextAI</div>
+                </div>
+            </a>
+        </div>
+        <div class="nav-actions">
+            <a class="pill-btn" href="/browse">Browse</a>
+        </div>
+    </nav>
+
+    <main class="legal-container about">
+        <h1>About WatchNextAI</h1>
+        <p>WatchNextAI is a free website where you can log the movies and TV shows you watch and get suggestions for what to watch next. It works in your web browser.</p>
+
+        <section>
+            <h2>What you can do</h2>
+            <ul>
+                <li><strong>Keep a watchlist</strong> of movies and TV shows you want to see.</li>
+                <li><strong>Mark what you have watched</strong> and, if you like, rate it from 1 to 5 stars.</li>
+                <li><strong>Save your place in a TV show</strong> by season and episode number.</li>
+                <li><strong>Get suggestions</strong> based on what you have watched.</li>
+                <li><strong>Watch trailers</strong> on title pages, or one after another on the <a href="/trailers">Trailers page</a>.</li>
+                <li><strong>See where to stream, rent or buy</strong> a title, and filter the Browse page by streaming service. Streaming data from JustWatch; it can be out of date, so check with the service.</li>
+                <li><strong>Read reviews</strong> from TMDB users, and read or post public comments.</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>How to start</h2>
+            <ol>
+                <li><a href="/browse">Browse</a> or search for a movie or TV show.</li>
+                <li>To save things, press Sign In, then Sign Up, and make an account with your email and a password.</li>
+                <li>Open a title and add it to your watchlist, mark it as watched, or, for a TV show, choose Watching.</li>
+                <li>Once you have marked something as watched, open the For You tab on the Browse page.</li>
+            </ol>
+        </section>
+
+        <section>
+            <h2>What it costs</h2>
+            <p>Nothing. WatchNextAI is free and has no paid plan. It puts no ads of its own on its pages, but trailers play in YouTube's player, and YouTube may show ads. Streaming services charge their own prices.</p>
+        </section>
+
+        <section>
+            <h2>Questions and answers</h2>
+            {% for question, answer in faq %}
+            <h3>{{ question }}</h3>
+            <p>{{ answer }}</p>
+            {% endfor %}
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="footer-content">
+            <p>&copy; 2026 WatchNextAI. All rights reserved.</p>
+            {% include "_legal_footer.html" %}
+        </div>
+    </footer>
+</body>
+</html>

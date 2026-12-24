@@ -152,7 +152,56 @@ _FRONT_PAGES = {
     "/trailers": ("Trailers for films and series • WatchNextAI",
                   "Watch official trailers for films and TV series one after another, and save "
                   "the ones you want to see."),
+    "/about": ("About WatchNextAI: what it does and what it costs",
+               "A free website to keep a watchlist, log the movies and TV shows you watch, "
+               "save your episode, see where to stream and get suggestions."),
 }
+# Shown on /about and repeated in its JSON-LD, so plain text only. Every claim must match the code.
+ABOUT_FAQ = (
+    ("Where can I log the movies and TV shows I watch?",
+     "You can do it on WatchNextAI. Sign in, open a movie or TV show and choose Mark as Watched. "
+     "You can give it 1 to 5 stars or skip the rating. Your Profile page lists what you have "
+     "watched."),
+    ("How are the recommendations chosen?",
+     "On the For You tab and the home page they start from titles you have marked as watched, "
+     "using what TMDB, our source of movie and TV information, lists as related. The home page "
+     "picks also give more weight to titles you rated highly. The Trailers page uses your other "
+     "lists too, and learns from what you skip and how long you watch."),
+    ("Can I keep track of which episode I am on?",
+     "Yes. On a TV show page, choose Watching and save the season and episode number. You enter "
+     "them yourself."),
+    ("Do I need an account?",
+     "Not to look around. Without one you can browse, search, open movie and TV show pages, "
+     "watch trailers, see where to stream and read reviews and comments. You need an account to "
+     "save to your lists, rate, get picks based on your history and post comments."),
+    ("Will you send me emails?",
+     "Recommendation emails are off until you turn them on on your Profile page, weekly or every "
+     "two weeks, with an occasional reminder about a title on your watchlist. Separately, we "
+     "send account emails such as sign-in codes and password resets, and one welcome email if "
+     "you sign up with an email address. The welcome, recommendation and reminder emails have an unsubscribe link."),
+    ("Can I delete my account?",
+     "Yes, on your Profile page. This removes your account, lists, ratings, comments and email "
+     "settings. Bug reports are not tied to your account, so ask us if you want one removed."),
+    ("Is this the best movie tracker?",
+     "It depends on what you want. If you want a free website with a watchlist, star ratings, "
+     "a note of your TV episode and suggestions, it may suit you. If you need one of the things "
+     "it does not do, it is not the right fit."),
+    ("What does WatchNextAI not do?",
+     "It does not play full movies or episodes, only trailers. It does not connect to your "
+     "streaming accounts or log what you watch by itself. You cannot import your history from "
+     "somewhere else, download your lists, or add friends and follow people."),
+)
+# The main facts for /llms.txt.
+ABOUT_FACTS = (
+    "Price: free. No paid plan and no ads of its own; YouTube may show ads in trailers.",
+    "Lists: watchlist, watched (optional rating of 1 to 5 stars) and watching; TV shows can "
+    "save a season and episode number.",
+    "Recommendations: based mainly on the titles you mark as watched.",
+    "Without an account: browse, search, title pages, trailers and where to stream (data from "
+    "JustWatch). Saving, rating and commenting need an account.",
+    "Does not: play full movies or episodes, log viewing automatically, import or download "
+    "lists, or offer friends or following.",
+)
 
 
 def _front_meta(path):
@@ -175,6 +224,16 @@ def index():
     return render_template("index.html", page=_front_meta("/browse"))
 
 
+@app.route("/about")
+def about():
+    page = _front_meta("/about")
+    page["jsonld"].update({"@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": question,
+         "acceptedAnswer": {"@type": "Answer", "text": answer}}
+        for question, answer in ABOUT_FAQ]})
+    return render_template("about.html", page=page, faq=ABOUT_FAQ)
+
+
 @app.context_processor
 def site_address():
     return {"site_url": SITE_URL}   # link previews need the whole address
@@ -193,8 +252,9 @@ def favicon():
 def llms():
     pages = "".join(f"- [{title}]({SITE_URL}{path}): {description}\n"
                     for path, (title, description) in _FRONT_PAGES.items())
+    facts = "".join(f"- {fact}\n" for fact in ABOUT_FACTS)
     return app.response_class(
-        f"# WatchNextAI\n\n> {ABOUT}\n\nEvery film and series has its own page at "
+        f"# WatchNextAI\n\n> {ABOUT}\n\n## Main facts\n\n{facts}\nEvery film and series has its own page at "
         f"{SITE_URL}/movie/<id> or {SITE_URL}/tv/<id>, using TMDB IDs. All of them that are "
         f"popular now are listed in {SITE_URL}/sitemap.xml. Film and series data comes from "
         f"TMDB and streaming data from JustWatch.\n\n## Pages\n\n{pages}",
@@ -812,7 +872,7 @@ def schedule_checkin_email():
 
 # ── robots.txt and sitemap.xml ────────────────────────────────────────────────
 
-_SITEMAP_PAGES = ("/", "/browse", "/trailers", "/privacy", "/terms")
+_SITEMAP_PAGES = ("/", "/browse", "/trailers", "/about", "/privacy", "/terms")
 _SITEMAP_TMDB_LISTS = (
     ("movie", "/trending/movie/week", 1), ("movie", "/movie/popular", 1),
     ("movie", "/movie/popular", 2), ("movie", "/movie/top_rated", 1),

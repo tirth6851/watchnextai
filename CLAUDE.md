@@ -36,7 +36,7 @@ No build step or lint tools. Smoke tests exist: `python -m unittest discover -s 
 Most routes and business logic are in this file (~950 lines); trailers and email are blueprints in `backend/trailers.py` and `backend/digest.py`. Two categories:
 
 - **Page routes** (`/`, `/browse`, `/movie/<id>`, `/tv/<id>`, `/person/<id>`, `/profile`) — render Jinja2 templates
-- Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt`, `/sitemap.xml` and `/llms.txt` use `SITE_URL` (optional env var). `/`, `/browse` and `/trailers` get their head tags from `_front_meta` in `backend/app.py`. Every template includes `_icons.html`; the icons and the link preview picture are redrawn with `python tools/make_images.py`.
+- Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt`, `/sitemap.xml` and `/llms.txt` use `SITE_URL` (optional env var). `/`, `/browse`, `/trailers` and `/about` get their head tags from `_front_meta` in `backend/app.py`. `/about` (`templates/about.html`) is the plain description of the site for people, search engines and AI assistants; its questions (`ABOUT_FAQ`, also its FAQPage JSON-LD) and the `/llms.txt` facts (`ABOUT_FACTS`) are in `backend/app.py`, and both must stay true of the code when a feature changes. Every template includes `_icons.html`; the icons and the link preview picture are redrawn with `python tools/make_images.py`.
 - **API routes** (`/api/*`) — return JSON, consumed by frontend JS
 
 Key API groups:
