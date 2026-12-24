@@ -5,6 +5,8 @@
 
 `/api/providers` and `/api/regions` list streaming platforms per country (JustWatch data, credit required). `/api/movies` and `/api/tv_shows` take `provider`, `region` and `pay=free|paid`; the UI is in `static/js/providers.js`.
 
+`backend/trailers.py` serves the `/trailers` page and `/api/trailers` (official YouTube trailers); the UI is in `static/js/trailers.js`. `backend/digest.py` handles email: opt-in recommendation and check-in emails sent by the daily cron in `vercel.json` (`/api/cron/digest`), a one-time welcome email, and `/digest/unsubscribe`. Email needs `supabase/digest.sql` and the variables in `REQUIRED_ENV`; the opt-in emails also need `DIGEST_ENABLED=1` and `CRON_SECRET`.
+
 UI files live in `templates/` (Jinja2 pages) and `static/` (`static/js/` for browser logic, `static/css/style.css` for global styles). Database schema and RLS policies live in `supabase/schema.sql`. Keep new server code in `backend/`, not `api/`, unless it is Vercel-specific wiring.
 
 Repository-specific agent notes also exist in `CLAUDE.md`. Keep `AGENTS.md` aligned with it when workflow, architecture, or local command guidance changes.

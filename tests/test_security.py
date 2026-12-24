@@ -1,7 +1,9 @@
+import re
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from backend.app import app, limiter
+from backend.app import _PROFANITY, _STAFF_NAME, _public_name, app, limiter
 
 
 class SecurityTests(unittest.TestCase):
@@ -28,6 +30,30 @@ class SecurityTests(unittest.TestCase):
             post.return_value.json.return_value = [{}]
             self.client.post("/api/comments", json={"content": "Good film", "media_id": 1, "media_type": "movie"})
         self.assertEqual(post.call_args.kwargs["json"]["username"], "Anonymous")
+
+    def test_names_posing_as_the_site_or_staff_are_replaced(self):
+        for name in ("WatchNextAI Admin", "watch next", "W.a.t.c.h N.e.x.t", "ADMIN", "a d m i n",
+                     "admin_1", "SiteAdmin", "Administrator", "Moderators", "Official", "Tech Support"):
+            self.assertEqual(_public_name(name), "Anonymous", name)
+
+    def test_ordinary_names_are_kept(self):
+        for name in ("Brad Minton", "Chad Miner", "Badminton Fan", "Supporter", "Unofficial Fan",
+                     "Officially Tom", "Mona Deraton", "Jane Doe", "Anonymous"):
+            self.assertEqual(_public_name(name), name, name)
+
+    def test_comment_is_posted_without_a_staff_name(self):
+        user = {"id": "u1", "user_metadata": {"full_name": "WatchNextAI Admin"}}
+        with patch("backend.app.current_user", return_value=(user, "token")), \
+                patch("backend.app.requests.post") as post:
+            post.return_value.json.return_value = [{}]
+            self.client.post("/api/comments", json={"content": "Good film", "media_id": 1, "media_type": "movie"})
+        self.assertEqual(post.call_args.kwargs["json"]["username"], "Anonymous")
+
+    def test_database_guard_uses_the_server_rules(self):
+        sql = (Path(__file__).parents[1] / "supabase" / "comment_guard.sql").read_text(encoding="utf-8")
+        words = re.search(r"&& ARRAY\[(.*?)\]", sql).group(1)
+        self.assertEqual(set(re.findall(r"'(\w+)'", words)), _PROFANITY)
+        self.assertIn(f"~ '{_STAFF_NAME.pattern}'", sql)
 
 
 if __name__ == "__main__":

@@ -97,6 +97,7 @@ ALTER TABLE comments DROP CONSTRAINT IF EXISTS comments_username_length;
 ALTER TABLE comments ADD CONSTRAINT comments_username_length
   CHECK (username IS NULL OR char_length(username) <= 40) NOT VALID;
 
+-- Then run comment_guard.sql (again after every re-run of this file): it replaces this function with a stricter one.
 CREATE OR REPLACE FUNCTION public.guard_comment() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN

@@ -27,6 +27,9 @@
     let playing = null;       // the slide that owns the player
     let generation = 0;
     let paused = false;       // paused by this page, so this page may resume it
+    let resuming = false;
+    let ready = false;        // the player has loaded and been muted for its first play
+    let retried = false;      // a blocked resume is retried muted only once
     let timer = null;
     let fatal = '';           // why nothing will play; loading more must not erase it
     let errors = 0;
@@ -233,17 +236,22 @@
         try { player?.destroy(); } catch { /* not ready yet */ }
         playing?.stage.replaceChildren();
         player = playing = null;
+        ready = retried = resuming = false;
     }
 
     function pause() {
-        paused = true;
+        // A trailer the viewer paused, or one that ended, stays stopped on return.
+        const state = player?.getPlayerState?.();
+        if (resuming || (state !== YT.PlayerState.PAUSED && state !== YT.PlayerState.ENDED)) paused = true;
         player?.pauseVideo?.();
     }
 
-    function playMuted() {
+    // The player keeps the viewer's mute choice across a pause, so do not mute it again.
+    function resume() {
+        if (!ready) return;   // onReady starts it
         paused = false;
-        player?.mute?.();
-        player?.playVideo?.();
+        resuming = true;   // until PLAYING, a PAUSED state is ours, not the viewer's
+        player.playVideo();
     }
 
     function choose() {
@@ -258,7 +266,7 @@
         pos = slides.indexOf(best);
         fill();
         if (best === playing) {
-            if (paused) playMuted();
+            if (paused) resume();
             return;
         }
         // Wait for the scroll to settle before building a player.
@@ -281,9 +289,24 @@
             height: '100%',
             playerVars: { playsinline: 1, rel: 0, origin: window.location.origin },
             events: {
-                onReady: () => { if (current === generation && visible(slide)) playMuted(); },
+                onReady: () => {
+                    if (current !== generation) return;
+                    ready = true;
+                    player.mute();   // every new trailer starts muted, even one that loads out of view
+                    if (visible(slide)) resume();
+                },
+                // The browser refused to play with sound: play muted instead.
+                onAutoplayBlocked: () => {
+                    if (current !== generation || !ready || retried || !visible(slide)) return;
+                    retried = true;
+                    player.mute();
+                    resume();
+                },
                 onStateChange: (event) => {
-                    if (current === generation && event.data === YT.PlayerState.PLAYING) errors = 0;
+                    if (current !== generation || event.data !== YT.PlayerState.PLAYING) return;
+                    resuming = false;
+                    errors = 0;
+                    retried = false;
                 },
                 onError: () => { if (current === generation) drop(slide); },
             },

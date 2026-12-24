@@ -872,6 +872,18 @@ def _is_clean(text: str) -> bool:
     words = set(text.lower().split())
     return not words.intersection(_PROFANITY)
 
+# Names posing as the site or its staff. The same pattern is in supabase/comment_guard.sql.
+# Letters may be spaced or punctuated apart. The staff words must stand alone ("Badminton" is fine).
+_STAFF_NAME = re.compile(
+    r"(?<![a-z])(?:"
+    + "|".join("[^a-z]*".join(w) for w in ("admin", "administrator", "moderator", "mod", "staff", "official", "support"))
+    + r")s?(?![a-z])|" + "[^a-z]*".join("watchnext")
+)
+
+def _public_name(name: str) -> str:
+    words = re.sub(r"([a-z])([A-Z])", r"\1 \2", name).lower()  # "SiteAdmin" -> "site admin"
+    return "Anonymous" if _STAFF_NAME.search(words) else name
+
 
 @app.route("/api/comments", methods=["GET"])
 def get_comments():
@@ -935,6 +947,7 @@ def post_comment():
         return jsonify({"error": str(exc)}), exc.status
     full_name = (user.get("user_metadata") or {}).get("full_name")
     username = str(full_name or "").strip()[:40] or "Anonymous"  # never the email: it is public
+    username = _public_name(username)
     try:
         resp = requests.post(
             f"{SUPABASE_URL}/rest/v1/comments",

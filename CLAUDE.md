@@ -17,7 +17,7 @@ flask run
 FLASK_DEBUG=1 flask run
 
 # Set env vars (required)
-# TMDB_API_KEY, GROQ_API_KEY
+# TMDB_API_KEY
 # Optional (Supabase has hardcoded fallbacks): SUPABASE_URL, SUPABASE_ANON_KEY
 ```
 
@@ -27,13 +27,13 @@ No build step or lint tools. Smoke tests exist: `python -m unittest discover -s 
 
 ## Architecture
 
-**Stack:** Python/Flask backend, Vanilla JS frontend, Jinja2 templates, Supabase (PostgreSQL + auth), TMDB API, Groq API (AI chat).
+**Stack:** Python/Flask backend, Vanilla JS frontend, Jinja2 templates, Supabase (PostgreSQL + auth), TMDB API.
 
 **Entry point:** `api/index.py` → imports Flask app from `backend/app.py`. Vercel routes all requests here.
 
 ### Backend (`backend/app.py`)
 
-All routes and business logic in one file (~900 lines). Two categories:
+Most routes and business logic are in this file (~950 lines); trailers and email are blueprints in `backend/trailers.py` and `backend/digest.py`. Two categories:
 
 - **Page routes** (`/`, `/browse`, `/movie/<id>`, `/tv/<id>`, `/person/<id>`, `/profile`) — render Jinja2 templates
 - Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt` and `/sitemap.xml` use `SITE_URL` (optional env var).
@@ -45,7 +45,8 @@ Key API groups:
 - `/api/movie/<id>`, `/api/tv/<id>` — details, trailers, credits, watch providers, reviews
 - `/api/person/<id>` — cast/crew details and filmography
 - `/api/recommendations` — personalized recs (requires user JWT), delegates to `recommender.py`
-- `/api/chat` — Groq-powered AI chatbot (Llama 3.3-70B)
+- `/trailers`, `/api/trailers?ids=movie:N,tv:N` (`backend/trailers.py`) — trailer feed page and lookup of official YouTube trailers, up to 8 IDs per call; UI in `static/js/trailers.js`
+- `/api/cron/digest`, `/digest/unsubscribe` (`backend/digest.py`) — opt-in recommendation and check-in emails, sent by the daily cron in `vercel.json`. Needs `supabase/digest.sql`, the `REQUIRED_ENV` vars, `DIGEST_ENABLED=1` and `CRON_SECRET`. The one-time welcome email is not opt-in and does not need `DIGEST_ENABLED`
 - `/api/comments` — user reviews stored in Supabase
 - `/api/search`, `/api/autocomplete` — unified cross-type search
 

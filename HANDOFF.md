@@ -55,7 +55,6 @@ Not done / caveats:
 - Hidden-scrollbar tab strips push "For You" and "Now Playing" offscreen; consider scroll hints or wrapping.
 - `/api/anime` and other Jikan routes still use the 10s `REQUEST_TIMEOUT`; every search still has a ~3s floor while Jikan is down. A short failure cache for Jikan would remove it.
 - The genre bar stays visible during a global search.
-- `/api/chat`: a JSON `null` body returns "No message provided." because `request.get_json(silent=True) or {}` makes the `isinstance(data, dict)` check unreachable for null (still a 400). The smoke test was changed to send `[1]`; app code unchanged. Decide whether null should be "Invalid JSON body.".
 - The Supabase anon key is hard-coded as a fallback in backend/app.py (public anon key by design, not touched).
 - The test suite needs a note in CLAUDE.md/AGENTS.md: they still say "no tests".
 
