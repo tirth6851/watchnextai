@@ -130,6 +130,21 @@
                     <p id="mfaEnrollError" style="color:#ef4444;font-size:.82rem;margin:.6rem 0 0;text-align:center;"></p>
                 </div>
             </div>
+            <div id="emailCodeCard" hidden style="margin-top:1rem;background:var(--card);border:1px solid var(--border);border-radius:1rem;padding:1.25rem 1.5rem;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+                    <div>
+                        <div style="font-weight:600;margin-bottom:.2rem;">Email codes</div>
+                        <div id="emailCodeStatus" style="font-size:.85rem;color:var(--fg-muted,#94a3b8);">Checking…</div>
+                    </div>
+                    <button id="emailCodeBtn" type="button" class="pill-btn" onclick="handleEmailCodes()">Turn on</button>
+                </div>
+                <div id="emailCodeBox" hidden style="margin-top:1.25rem;border-top:1px solid var(--border);padding-top:1.25rem;text-align:center;">
+                    <p style="margin:0 0 .75rem;font-size:.85rem;">Enter the code we just emailed you. It expires in 5 minutes.</p>
+                    <input type="text" id="emailCodeInput" placeholder="00000000" maxlength="8" inputmode="numeric" autocomplete="one-time-code" style="text-align:center;letter-spacing:.3em;padding:.55rem;" />
+                    <button type="button" class="pill-btn" onclick="confirmEmailCodes()">Verify</button>
+                    <p id="emailCodeError" style="color:#ef4444;font-size:.82rem;margin:.6rem 0 0;"></p>
+                </div>
+            </div>
         </div>
 
         <div class="toast" id="toast" role="status"></div>
@@ -448,8 +463,65 @@
             await loadMfaSecurity();
         }
 
+        // ── Email codes (the other second step; one is used at a time) ────────
+        let _emailSession = null;
+
+        async function loadEmailCodes() {
+            const { data } = await supabase.auth.getSession();
+            _emailSession = data.session;
+            const [on, factors] = [await emailCodesOn(_emailSession), await mfaListFactors()];
+            const card = document.getElementById('emailCodeCard');
+            card.hidden = on === null || !factors.success;
+            if (card.hidden) return;
+            const app = factors.totp?.some(f => f.status === 'verified');
+            const btn = document.getElementById('emailCodeBtn');
+            btn.hidden = app;
+            btn.textContent = on ? 'Turn off' : 'Turn on';
+            btn.dataset.on = on ? '1' : '';
+            document.getElementById('emailCodeStatus').textContent = app
+                ? 'Turn off the authenticator app first to use email codes.'
+                : on ? '✓ On — we email a code each time you sign in' : 'Off — get a code by email each time you sign in';
+            document.getElementById('mfaBtn').disabled = !!on;
+            if (on) document.getElementById('mfaStatus').textContent = 'Turn off email codes first to use an app';
+        }
+
+        async function handleEmailCodes() {
+            const btn = document.getElementById('emailCodeBtn');
+            btn.disabled = true;
+            if (btn.dataset.on) {
+                const r = confirm('Turn off email codes? Your account will be less secure.')
+                    && await setEmailCodes(_emailSession.user.id, false);
+                if (r && !r.success) window.showToast(r.error, 'error');
+                await loadEmailCodes();
+                await loadMfaSecurity();
+            } else {
+                // Prove the code arrives before relying on it.
+                const r = await sendEmailCode(_emailSession.user.email);
+                if (r.success) {
+                    document.getElementById('emailCodeBox').hidden = false;
+                    document.getElementById('emailCodeInput').focus();
+                } else {
+                    window.showToast(r.error, 'error');
+                }
+            }
+            btn.disabled = false;
+        }
+
+        async function confirmEmailCodes() {
+            const errEl = document.getElementById('emailCodeError');
+            const code = document.getElementById('emailCodeInput').value.trim();
+            errEl.textContent = '';
+            const v = await verifyOtp(_emailSession.user.email, code, 'email');
+            if (!v.success) { errEl.textContent = v.error || 'Invalid code. Try again.'; return; }
+            const r = await setEmailCodes(v.session.user.id, true);
+            if (!r.success) { errEl.textContent = r.error; return; }
+            document.getElementById('emailCodeBox').hidden = true;
+            window.showToast('Email codes are on.');
+            await loadEmailCodes();
+        }
+
         // Load MFA status after profile loads
-        checkAuth().then(session => { if (session) loadMfaSecurity(); });
+        checkAuth().then(async session => { if (session) { await loadMfaSecurity(); await loadEmailCodes(); } });
     </script>
 </body>
 </html>

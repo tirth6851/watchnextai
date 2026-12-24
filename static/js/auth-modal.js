@@ -26,6 +26,7 @@ function promptMfa(then) {
     return Promise.resolve();
   }
   _mfaPrompt ??= (async () => {
+    if (mfaMethod === 'email') return _promptEmailCode();
     const factors = await mfaListFactors();
     const factor = factors.totp?.[0];
     if (factor) {
@@ -38,6 +39,49 @@ function promptMfa(then) {
     }
   })().finally(() => { _mfaPrompt = null; });
   return _mfaPrompt;
+}
+
+// The same screen, for accounts that chose email codes. One code per sign-in; reloading
+// or changing page must not send another.
+async function _promptEmailCode() {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  _otpEmail = data.session.user.email;
+  openAuthModal('mfa');
+  const key = `wn_code_sent:${_claims(data.session).session_id}`;
+  if (sessionStorage.getItem(key)) { _startResendTimer(); return; }
+  sessionStorage.setItem(key, '1');
+  const result = await sendEmailCode(_otpEmail);
+  if (result.success) { _startResendTimer(); return; }
+  sessionStorage.removeItem(key);
+  document.getElementById('authError').textContent = result.error;
+}
+
+// ─── Resend ──────────────────────────────────────────────────────────────────
+let _resendTimer = null;
+
+function _startResendTimer() {
+  const btn = document.getElementById('authResend');
+  if (!btn) return;
+  clearInterval(_resendTimer);
+  let left = 60;
+  const tick = () => {
+    btn.disabled = left > 0;
+    btn.textContent = left > 0 ? `Resend code in ${left}s` : 'Resend code';
+    if (left-- <= 0) clearInterval(_resendTimer);
+  };
+  tick();
+  _resendTimer = setInterval(tick, 1000);
+}
+
+async function handleResend() {
+  const errEl = document.getElementById('authError');
+  errEl.textContent = '';
+  _startResendTimer();
+  const result = _authMode === 'mfa' ? await sendEmailCode(_otpEmail)
+    : _otpType === 'signup' ? await resendSignupCode(_otpEmail)
+    : await forgotPassword(_otpEmail);
+  if (!result.success) errEl.textContent = result.error;
 }
 
 // ─── Open / Close ─────────────────────────────────────────────────────────────
@@ -151,8 +195,10 @@ function _ensureExtraFields() {
       <input type="text" id="authOtp" placeholder="00000000" maxlength="8"
              autocomplete="one-time-code" inputmode="numeric"
              style="letter-spacing:.3em;font-size:1.35rem;text-align:center;padding:.55rem;"
-             oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,8);" />
+             oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,this.maxLength);" />
       <p id="authOtpHint" style="font-size:.78rem;color:var(--fg-muted,#94a3b8);margin:.45rem 0 0;line-height:1.4;"></p>
+      <button type="button" id="authResend" onclick="handleResend()"
+        style="background:none;border:none;color:var(--fg-muted,#94a3b8);font-size:.82rem;cursor:pointer;text-decoration:underline;padding:.5rem 0;min-height:44px;">Resend code</button>
     `;
     const sc = document.getElementById('strengthContainer');
     if (sc) sc.insertAdjacentElement('afterend', field);
@@ -209,6 +255,13 @@ function _applyAuthMode(mode) {
   if (tcCheck && mode !== 'signup') tcCheck.checked = false;
 
   text('authError', '');
+
+  // App codes are 6 digits and are not sent; email codes are 8 and can be sent again.
+  const appCode = mode === 'mfa' && mfaMethod !== 'email';
+  const otpInput = el('authOtp');
+  if (otpInput) { otpInput.maxLength = appCode ? 6 : 8; otpInput.placeholder = appCode ? '000000' : '00000000'; }
+  const resend = el('authResend');
+  if (resend) resend.style.display = (mode === 'otp' || (mode === 'mfa' && !appCode)) ? '' : 'none';
 
   // Reset password field state
   const pwInput = el('authPassword');
@@ -274,6 +327,7 @@ function _applyAuthMode(mode) {
           ? `We sent a verification code to ${_otpEmail}. Enter it to activate your account.`
           : `We sent a reset code to ${_otpEmail}.`
       );
+      _startResendTimer();
       if (toggleRow) toggleRow.style.display = '';
       text('authToggleText', 'Wrong email?');
       text('authToggleBtn',  'Go Back');
@@ -299,8 +353,10 @@ function _applyAuthMode(mode) {
       hide('strengthContainer'); show('authOtpField');
       hide('authForgotLink');
       el('authOtp') && (el('authOtp').value = '');
-      text('authOtpLabel', 'Authenticator Code');
-      text('authOtpHint',  'Enter the 6-digit code from your authenticator app.');
+      text('authOtpLabel', appCode ? 'Authenticator Code' : 'Email Code');
+      text('authOtpHint', appCode
+        ? "Open your authenticator app and enter its 6-digit code. We don't email this one."
+        : `We emailed a code to ${_otpEmail}. It expires in 5 minutes.`);
       if (toggleRow) toggleRow.style.display = '';
       text('authToggleText', 'Not your account?');
       text('authToggleBtn', 'Sign out');
@@ -357,17 +413,19 @@ document.addEventListener('DOMContentLoaded', function () {
         else openAuthModal('set-password');
       }
       // OAuth redirect (e.g. Google) — close modal if open, refresh UI
-      if (event === 'SIGNED_IN' && session && needsMfa(session)) {
-        setTimeout(updateAuthUI, 0); // asks for the code
-      } else if (event === 'SIGNED_IN' && session) {
-        closeAuthModal();
-        updateAuthUI();
-        // If this is a brand-new OAuth user (no onboarding yet), redirect
-        const isNew = !session.user?.user_metadata?.onboarded;
-        if (isNew && window.location.pathname !== '/onboarding') {
-          // Give updateAuthUI a moment then go to onboarding
-          setTimeout(() => { window.location.href = '/onboarding'; }, 300);
-        }
+      if (event === 'SIGNED_IN' && session) {
+        // Deferred: finding out whether a code is still owed asks Supabase.
+        setTimeout(async () => {
+          if (await secondStep(session)) { updateAuthUI(); return; } // asks for the code
+          closeAuthModal();
+          updateAuthUI();
+          // If this is a brand-new OAuth user (no onboarding yet), redirect
+          const isNew = !session.user?.user_metadata?.onboarded;
+          if (isNew && !['/onboarding', '/profile'].includes(window.location.pathname)) {
+            // Give updateAuthUI a moment then go to onboarding
+            setTimeout(() => { window.location.href = '/onboarding'; }, 300);
+          }
+        }, 0);
       }
     });
   }
@@ -525,11 +583,16 @@ async function _handleMfa() {
   const code  = (document.getElementById('authOtp')?.value || '').trim();
   const errEl = document.getElementById('authError');
   if (errEl) errEl.textContent = '';
-  if (code.length < 6) { if (errEl) errEl.textContent = 'Please enter your 6-digit authenticator code.'; return; }
+  if (code.length < 6) { if (errEl) errEl.textContent = 'Please enter the whole code.'; return; }
   _setLoading(true);
   try {
-    const challenge = await mfaChallenge(_mfaFactorId);
-    const result = challenge.success ? await mfaVerify(_mfaFactorId, challenge.challengeId, code) : challenge;
+    let result;
+    if (mfaMethod === 'email') {
+      result = await verifyOtp(_otpEmail, code, 'email');
+    } else {
+      const challenge = await mfaChallenge(_mfaFactorId);
+      result = challenge.success ? await mfaVerify(_mfaFactorId, challenge.challengeId, code) : challenge;
+    }
     if (!result.success) { if (errEl) errEl.textContent = result.error || 'Invalid code. Try again.'; return; }
     if (_mfaThen === 'set-password') { _mfaThen = ''; _applyAuthMode('set-password'); return; }
     closeAuthModal();

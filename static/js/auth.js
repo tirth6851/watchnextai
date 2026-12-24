@@ -41,19 +41,50 @@ function _friendlyError(error) {
         : message;
 }
 
-// True when the account has 2FA but this session has not entered the code yet. Reads only
-// the session itself, so it is safe to call inside Supabase's auth callbacks.
+// The signed claims inside the session's access token; {} if unreadable.
+function _claims(session) {
+    try {
+        return JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    } catch {
+        return {};
+    }
+}
+
+// True when this session was opened with a code or link sent to the account's email.
+const EMAIL_PROOF = ['otp', 'magiclink', 'recovery', 'email/signup'];
+function provedEmail(session) {
+    return (_claims(session).amr || []).some((entry) => EMAIL_PROOF.includes(entry.method));
+}
+
+// True when the account uses an authenticator app and this session has not entered its code.
+// Reads only the session itself, so it is safe to call inside Supabase's auth callbacks.
 function needsMfa(session) {
     if (!session?.user?.factors?.some((f) => f.status === 'verified')) return false;
+    return _claims(session).aal !== 'aal2';
+}
+
+// Whether the account asked for email codes: true, false, or null when it cannot be read
+// (the table is missing or Supabase is down). The database enforces the rule itself.
+async function emailCodesOn(session) {
     try {
-        const claims = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-        return JSON.parse(atob(claims)).aal !== 'aal2';
+        const { data, error } = await supabase.from('email_2fa').select('user_id').eq('user_id', session.user.id);
+        return error ? null : data.length > 0;
     } catch {
-        return true;
+        return null;
     }
+}
+
+// Which second step the session still owes: 'app', 'email' or ''. Makes a request, so never
+// await it directly inside an auth callback.
+async function secondStep(session) {
+    if (!session) return '';
+    if (session.user?.factors?.some((f) => f.status === 'verified')) return needsMfa(session) ? 'app' : '';
+    if (provedEmail(session)) return '';
+    return (await emailCodesOn(session)) ? 'email' : '';
 }
 // Set by checkAuth, so the sign-in modal can ask for the code.
 let mfaPending = false;
+let mfaMethod = '';
 
 // Check if user is logged in. Refreshing an expired session retries for up to 30s when
 // Supabase is unreachable, so stop waiting after 4s and treat the visitor as signed out.
@@ -69,7 +100,8 @@ async function checkAuth() {
             timeout,
         ]);
         // A password alone does not sign in an account that has 2FA.
-        mfaPending = needsMfa(session);
+        mfaMethod = await secondStep(session);
+        mfaPending = !!mfaMethod;
         return mfaPending ? null : session;
     } catch {
         return null;
@@ -160,6 +192,28 @@ async function verifyOtp(email, token, type) {
     const { data, error } = await supabase.auth.verifyOtp({ email, token, type });
     if (error) return { success: false, error: _friendlyError(error) };
     return { success: true, session: data.session };
+}
+
+// ── Email codes ───────────────────────────────────────────────────────────────
+
+// Email a sign-in code to an existing account. Verify it with verifyOtp(email, code, 'email').
+async function sendEmailCode(email) {
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    if (!error) return { success: true };
+    const limited = error.status === 429 || /rate limit|security purposes/i.test(error.message || '');
+    return { success: false, error: limited ? 'Too many codes were requested. Please wait and try again.' : _friendlyError(error) };
+}
+
+async function resendSignupCode(email) {
+    const { error } = await supabase.auth.resend({ type: 'signup', email });
+    return error ? { success: false, error: _friendlyError(error) } : { success: true };
+}
+
+async function setEmailCodes(userId, on) {
+    const table = supabase.from('email_2fa');
+    const { error } = on ? await table.upsert({ user_id: userId }, { ignoreDuplicates: true })
+        : await table.delete().eq('user_id', userId);
+    return error ? { success: false, error: _friendlyError(error) } : { success: true };
 }
 
 // ── MFA (TOTP) ────────────────────────────────────────────────────────────────
@@ -445,6 +499,9 @@ signInWithGoogle = _guarded(signInWithGoogle);
 forgotPassword = _guarded(forgotPassword);
 updatePassword = _guarded(updatePassword);
 verifyOtp = _guarded(verifyOtp);
+sendEmailCode = _guarded(sendEmailCode);
+resendSignupCode = _guarded(resendSignupCode);
+setEmailCodes = _guarded(setEmailCodes);
 mfaEnroll = _guarded(mfaEnroll);
 mfaChallenge = _guarded(mfaChallenge);
 mfaVerify = _guarded(mfaVerify);
