@@ -1727,3 +1727,7 @@ html[data-theme="light"] { --accent-text: #B3261E; }
 .footer-links a,
 .card-genre-tag { color: var(--accent-text); }
 .footer-links a:hover { color: var(--fg); }
+
+/* Saving and rating need an account; signed-out visitors get one sign-in button instead. */
+body:not(.wn-member) .needs-account { display: none !important; }
+body:not(.wn-guest) .guest-only { display: none !important; }

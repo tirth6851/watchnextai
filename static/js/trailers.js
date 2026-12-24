@@ -209,13 +209,18 @@
 
         for (const [action, label] of [['watchlist', 'Want to watch'], ['watching', 'Watching'],
             ['watched', 'Watched'], ['skip', 'Not for me']]) {
-            const button = node('button', 'pill-btn', label);
+            // Not for me stays in the browser; the others save to an account.
+            const button = node('button', action === 'skip' ? 'pill-btn' : 'pill-btn needs-account', label);
             button.type = 'button';
             button.dataset.action = action;
             button.setAttribute('aria-pressed', 'false');
             button.addEventListener('click', () => act(slide, action));
             actions.append(button);
         }
+        const signIn = node('button', 'pill-btn pill-btn--primary guest-only', 'Sign in to save');
+        signIn.type = 'button';
+        signIn.addEventListener('click', () => openAuthModal());
+        actions.append(signIn);
         main.append(stage, actions, note);
 
         const info = node('aside', 'tr-info');
@@ -451,7 +456,7 @@
             return;
         }
         if (slide.saved === action) return;
-        const buttons = [...slide.el.querySelectorAll('.tr-actions button')];
+        const buttons = [...slide.el.querySelectorAll('.tr-actions button[data-action]')];
         buttons.forEach((b) => { b.disabled = true; });
         slide.note.textContent = 'Saving…';
         const type = item.media_type;

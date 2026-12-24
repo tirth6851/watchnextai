@@ -36,7 +36,7 @@ No build step or lint tools. Smoke tests exist: `python -m unittest discover -s 
 Most routes and business logic are in this file (~950 lines); trailers and email are blueprints in `backend/trailers.py` and `backend/digest.py`. Two categories:
 
 - **Page routes** (`/`, `/browse`, `/movie/<id>`, `/tv/<id>`, `/person/<id>`, `/profile`) — render Jinja2 templates
-- Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt` and `/sitemap.xml` use `SITE_URL` (optional env var).
+- Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt`, `/sitemap.xml` and `/llms.txt` use `SITE_URL` (optional env var). `/`, `/browse` and `/trailers` get their head tags from `_front_meta` in `backend/app.py`.
 - **API routes** (`/api/*`) — return JSON, consumed by frontend JS
 
 Key API groups:
@@ -48,6 +48,7 @@ Key API groups:
 - `/trailers`, `/api/trailers?ids=movie:N,tv:N` (`backend/trailers.py`) — trailer feed page and lookup of official YouTube trailers, up to 8 IDs per call; UI in `static/js/trailers.js`; what plays next is picked in `static/js/trailer-mix.js` (taste per genre, kept in the browser)
 - `/api/cron/digest`, `/digest/unsubscribe` (`backend/digest.py`) — opt-in recommendation and check-in emails, sent by the daily cron in `vercel.json`. Needs `supabase/digest.sql`, the `REQUIRED_ENV` vars, `DIGEST_ENABLED=1` and `CRON_SECRET`. The one-time welcome email is not opt-in and does not need `DIGEST_ENABLED`
 - `/api/comments` — user reviews stored in Supabase
+- `/report` (`backend/bug_report.py`) — "Report a bug" form; reports go to the `bug_reports` table (`supabase/bug_reports.sql`), readable only in the Supabase dashboard
 - `/api/search`, `/api/autocomplete` — unified cross-type search
 
 Helper: `tmdb_get(endpoint, params)` — wraps all TMDB API calls with base URL and API key.

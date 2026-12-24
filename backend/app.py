@@ -24,9 +24,16 @@ app = Flask(
 # Reject request bodies larger than 512 KB
 app.config["MAX_CONTENT_LENGTH"] = 512 * 1024
 
+def visitor_address():
+    # On Vercel every request reaches Flask from the same local address, which would give all
+    # visitors one shared limit. Vercel sets this header itself, so a visitor cannot fake it.
+    header = request.headers.get("x-vercel-forwarded-for", "")
+    return header.split(",")[0].strip() or get_remote_address()
+
+
 # Rate limiter — in-memory per process (adequate for single-instance / Vercel)
 limiter = Limiter(
-    get_remote_address,
+    visitor_address,
     app=app,
     default_limits=["300 per hour"],
     storage_uri="memory://",
@@ -90,6 +97,8 @@ def too_large(_):
 
 @app.errorhandler(429)
 def rate_limited(_):
+    if request.path == "/report":
+        return bug_report.too_many()
     return jsonify({"error": "Too many requests. Please slow down."}), 429
 
 MOVIE_ENDPOINTS = {
@@ -132,14 +141,52 @@ def tmdb_fetch(path: str, timeout=REQUEST_TIMEOUT, **params):
         return None, "Upstream service unavailable.", status
 
 
+ABOUT = ("WatchNextAI helps you decide what to watch: browse films and series, see where "
+         "they stream, watch official trailers and keep your own lists. Free to use.")
+# Head tags for the pages that are not about one title (templates/_seo.html).
+_FRONT_PAGES = {
+    "/": ("WatchNextAI: find what to watch next", ABOUT),
+    "/browse": ("Browse films and TV series • WatchNextAI",
+                "Browse popular, trending and top rated films and TV series by genre and "
+                "streaming service, and search for any title or person."),
+    "/trailers": ("Trailers for films and series • WatchNextAI",
+                  "Watch official trailers for films and TV series one after another, and save "
+                  "the ones you want to see."),
+}
+
+
+def _front_meta(path):
+    title, description = _FRONT_PAGES[path]
+    url = SITE_URL + path
+    jsonld = {"@context": "https://schema.org", "@type": "WebPage", "name": title,
+              "description": description, "url": url,
+              "isPartOf": {"@type": "WebSite", "name": "WatchNextAI", "url": SITE_URL + "/"}}
+    return {"title": title, "description": description, "url": url, "image": None,
+            "og_type": "website", "jsonld": jsonld}
+
+
 @app.route("/")
 def home():
-    return render_template("home.html")
+    return render_template("home.html", page=_front_meta("/"))
 
 
 @app.route("/browse")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", page=_front_meta("/browse"))
+
+
+# A plain summary for AI assistants that look for it. Search engines do not use it.
+@app.route("/llms.txt")
+@limiter.exempt
+def llms():
+    pages = "".join(f"- [{title}]({SITE_URL}{path}): {description}\n"
+                    for path, (title, description) in _FRONT_PAGES.items())
+    return app.response_class(
+        f"# WatchNextAI\n\n> {ABOUT}\n\nEvery film and series has its own page at "
+        f"{SITE_URL}/movie/<id> or {SITE_URL}/tv/<id>, using TMDB IDs. All of them that are "
+        f"popular now are listed in {SITE_URL}/sitemap.xml. Film and series data comes from "
+        f"TMDB and streaming data from JustWatch.\n\n## Pages\n\n{pages}",
+        mimetype="text/plain")
 
 
 def _page_meta(path, schema_type, name, overview, image, fallback, released=None, **extra):
@@ -999,9 +1046,11 @@ def post_comment():
 
 
 # Imported last: both modules import this one.
+from backend import bug_report  # noqa: E402
 from backend.digest import bp as digest_bp  # noqa: E402
 from backend.trailers import bp as trailers_bp  # noqa: E402
 
+app.register_blueprint(bug_report.bp)
 app.register_blueprint(digest_bp)
 app.register_blueprint(trailers_bp)
 

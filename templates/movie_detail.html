@@ -74,8 +74,9 @@
                     <div id="movieStats" class="detail-stats"></div>
                     <p id="movieOverview" class="detail-overview">{{ page.overview if page }}</p>
                     <div class="detail-actions">
-                        <button id="watchlistBtn" class="action-btn" onclick="toggleWatchlist()">+ Add to Watchlist</button>
-                        <button id="watchedBtn" class="action-btn" onclick="showRatingWidget()">✓ Mark as Watched</button>
+                        <button class="action-btn guest-only" onclick="openAuthModal()">Sign in to save or rate</button>
+                        <button id="watchlistBtn" class="action-btn needs-account" onclick="toggleWatchlist()">+ Add to Watchlist</button>
+                        <button id="watchedBtn" class="action-btn needs-account" onclick="showRatingWidget()">✓ Mark as Watched</button>
                     </div>
                     <div class="star-rating-widget" id="starRatingWidget">
                         <span>Rate it:</span>
@@ -120,7 +121,8 @@
 
             <div class="comments-section">
                 <h2>Community</h2>
-                <div class="comment-form" id="commentForm">
+                <button class="action-btn guest-only" onclick="openAuthModal()">Sign in to comment</button>
+                <div class="comment-form needs-account" id="commentForm">
                     <textarea class="comment-input" id="commentInput" rows="2" placeholder="Share your thoughts… (sign in to post)"></textarea>
                     <button class="comment-submit" id="commentSubmit" onclick="postComment()">Post</button>
                 </div>
@@ -460,6 +462,7 @@
 
         loadMovieDetails();
         loadUserStatus();
+        document.addEventListener('wn-signed-in', loadUserStatus);
         loadWatchProviders();
         loadReviews();
         loadComments();

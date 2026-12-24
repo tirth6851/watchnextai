@@ -57,7 +57,7 @@ def _lookup(wanted):
 
 @bp.route("/trailers")
 def trailers_page():
-    return render_template("trailers.html")
+    return render_template("trailers.html", page=core._front_meta("/trailers"))
 
 
 @bp.route("/api/trailers")

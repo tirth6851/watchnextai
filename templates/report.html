@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Report a bug • WatchNextAI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+    <script>
+        (function(){var t=localStorage.getItem('wn_theme')||'dark';document.documentElement.setAttribute('data-theme',t)})();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/programme.css') }}" />
+    <style>
+        .report .modal-field textarea { width:100%; box-sizing:border-box; min-height:9rem; resize:vertical;
+            font:inherit; padding:10px 12px; background:var(--bg); color:var(--text); border:1px solid var(--border); }
+        .report .modal-submit { cursor:pointer; }
+        .report .report-trap { position:absolute; left:-9999px; }
+        .report [role="alert"] { color:var(--accent-text); font-weight:700; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar--detail">
+        <div class="nav-brand">
+            <a href="/" class="nav-brand-link">
+                <div class="logo"></div>
+                <div class="brand-text">
+                    <div class="brand-title">WatchNextAI</div>
+                </div>
+            </a>
+        </div>
+        <div class="nav-actions">
+            <a class="pill-btn" href="/browse">Browse</a>
+        </div>
+    </nav>
+
+    <div class="legal-container report">
+        {% if sent %}
+        <h1>Thank you</h1>
+        <p>Your bug report was sent.</p>
+        <p><a href="/browse">Back to browsing</a></p>
+        {% else %}
+        <h1>Report a bug</h1>
+        <p>Something broken or not working as you expect? Tell us what happened.</p>
+        {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+        <form method="post" action="/report">
+            <div class="modal-field">
+                <label for="message">What went wrong?</label>
+                <textarea id="message" name="message" required minlength="10" maxlength="{{ limits.message }}"
+                    placeholder="What did you do, and what happened?">{{ form.message }}</textarea>
+            </div>
+            <div class="modal-field">
+                <label for="page">Which page? (optional)</label>
+                <input type="text" id="page" name="page" maxlength="{{ limits.page }}" value="{{ form.page }}" />
+            </div>
+            <div class="modal-field">
+                <label for="email">Your email, if you want a reply (optional)</label>
+                <input type="email" id="email" name="email" maxlength="{{ limits.email }}" value="{{ form.email }}" autocomplete="email" />
+            </div>
+            <div class="report-trap" aria-hidden="true">
+                <label for="website">Leave this empty</label>
+                <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <p>We save what you write here and which browser you use, to fix the problem. Please do not
+                include passwords or codes. See our <a href="/privacy">Privacy Policy</a>.</p>
+            <button type="submit" class="modal-submit">Send report</button>
+        </form>
+        {% endif %}
+    </div>
+
+    {% include "_legal_footer.html" %}
+</body>
+</html>

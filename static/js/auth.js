@@ -78,21 +78,36 @@ let mfaPending = false;
 
 // Check if user is logged in. Refreshing an expired session retries for up to 30s when
 // Supabase is unreachable, so stop waiting after 4s and treat the visitor as signed out.
+// Which buttons show: saving and rating need an account (style.css). Neither shows until known.
+function showForAccount(signedIn) {
+    if (typeof document === 'undefined') return;
+    const signedInNow = signedIn && !document.body?.classList.contains('wn-member');
+    document.body?.classList.toggle('wn-member', signedIn);
+    document.body?.classList.toggle('wn-guest', !signedIn);
+    if (signedInNow) document.dispatchEvent?.(new Event('wn-signed-in'));
+}
+
 async function checkAuth() {
-    if (!supabase) return null;
-    let timer;
+    if (!supabase) { showForAccount(false); return null; }
+    let timer, late = false;
     const timeout = new Promise((resolve) => {
-        timer = setTimeout(() => { accountsDown = true; resolve(null); }, 4000);
+        timer = setTimeout(() => { accountsDown = true; late = true; resolve(null); }, 4000);
     });
     try {
-        const session = await Promise.race([
-            supabase.auth.getSession().then(({ data }) => data?.session || null),
-            timeout,
-        ]);
+        const answer = supabase.auth.getSession().then(({ data }) => data?.session || null);
+        // A slow answer still counts: bring the signed-in buttons back when it arrives.
+        answer.then(async (s) => {
+            if (!late || !s || await needsEmailCode(s)) return;
+            accountsDown = false;
+            showForAccount(true);
+        }).catch(() => {});
+        const session = await Promise.race([answer, timeout]);
         // A password alone does not sign in an account that has email codes on.
         mfaPending = await needsEmailCode(session);
+        showForAccount(!!session && !mfaPending);
         return mfaPending ? null : session;
     } catch {
+        showForAccount(false);
         return null;
     } finally {
         clearTimeout(timer);
