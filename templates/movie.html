@@ -10,7 +10,7 @@
 <body>
   <nav class="navbar">
     <div class="nav-brand">
-      <div class="logo">🎬</div>
+      <div class="logo"></div>
       <div class="brand-text">
         <div class="brand-title">WatchNextAI</div>
         <div class="brand-subtitle">Movie details</div>
@@ -20,7 +20,7 @@
     <div class="nav-actions">
       <a class="pill-btn" href="/">← Back to discover</a>
       <button id="themeToggle" class="pill-btn" type="button">
-        <span id="themeIcon">🌙</span>
+        <span id="themeIcon"></span>
         <span id="themeLabel">Dark</span>
       </button>
     </div>
@@ -49,7 +49,7 @@
         </div>
 
         <div class="detail-stats">
-          <span class="chip">⭐ {{ "%.1f"|format(movie.vote_average or 0) }}</span>
+          <span class="chip">Rated {{ "%.1f"|format(movie.vote_average or 0) }}</span>
           <span class="chip">{{ movie.release_date or "Unknown release" }}</span>
           <span class="chip">{{ movie.runtime or "?" }} min</span>
           {% if movie.genres %}

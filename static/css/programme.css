@@ -115,3 +115,5 @@ html[data-theme="dark"] #watchlistBtn.active { background:var(--accent); border-
   .lead h3 { font-size:27px; } .lead .syn { display:none; }
   .row-head h2 { font-size:30px; }
 }
+
+.icon-btn { border-radius:0; border:2px solid var(--fg); }

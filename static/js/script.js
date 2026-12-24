@@ -94,12 +94,12 @@ const pageTitle = document.getElementById("pageTitle");
 const pageHint = document.getElementById("pageHint");
 
 const movieTitles = {
-  discover: "🧭 Discover",
-  trending: "🔥 Trending",
-  popular: "🎬 Popular",
-  top_rated: "⭐ Top Rated",
-  upcoming: "📅 Upcoming",
-  now_playing: "🎟️ Now Playing",
+  discover: "Discover",
+  trending: "Popularity Trending",
+  popular: "Popular",
+  top_rated: "Rated Top Rated",
+  upcoming: "Upcoming",
+  now_playing: "Now Playing",
 };
 
 const movieHints = {
@@ -112,11 +112,11 @@ const movieHints = {
 };
 
 const tvTitles = {
-  trending: "🔥 Trending Shows",
-  popular: "📺 Popular Shows",
-  top_rated: "⭐ Top Rated Shows",
-  on_air: "📡 On Air",
-  airing_today: "🗓️ Airing Today",
+  trending: "Popularity Trending Shows",
+  popular: "Popular Shows",
+  top_rated: "Rated Top Rated Shows",
+  on_air: "On Air",
+  airing_today: "Airing Today",
 };
 
 const tvHints = {
@@ -138,10 +138,10 @@ function applyTheme(mode) {
     dynamicBg.style.opacity = mode === "light" ? "0" : (dynamicBg.style.backgroundImage ? "1" : "0");
   }
   if (mode === "dark") {
-    if (themeIcon) themeIcon.textContent = "🌙";
+    if (themeIcon) themeIcon.textContent = "";
     if (themeLabel) themeLabel.textContent = "Dark";
   } else {
-    if (themeIcon) themeIcon.textContent = "☀️";
+    if (themeIcon) themeIcon.textContent = "";
     if (themeLabel) themeLabel.textContent = "Light";
   }
 }
@@ -192,12 +192,12 @@ function updateNavForContentType() {
 function updateHeader() {
   if (!pageTitle || !pageHint) return;
   if (state.isGlobalSearch && state.currentQuery) {
-    pageTitle.textContent = `🔎 Results for "${state.currentQuery}"`;
+    pageTitle.textContent = `Results for "${state.currentQuery}"`;
     pageHint.textContent = "Searching across movies, TV shows and anime.";
     return;
   }
   if (state.currentQuery) {
-    pageTitle.textContent = `🔎 Results for "${state.currentQuery}"`;
+    pageTitle.textContent = `Results for "${state.currentQuery}"`;
     pageHint.textContent = "Searching the full library.";
     return;
   }
@@ -208,7 +208,7 @@ function updateHeader() {
     pageTitle.textContent = tvTitles[state.currentCategory] || "TV Shows";
     pageHint.textContent = tvHints[state.currentCategory] || "Browse TV shows.";
   } else {
-    pageTitle.textContent = "🎌 Anime";
+    pageTitle.textContent = "Anime";
     pageHint.textContent = "Top anime from MyAnimeList.";
   }
 }
@@ -269,7 +269,7 @@ function renderMovieCard(movie) {
     <div class="card-meta">
       <h3 class="card-title">${escapeHtml(movie.title || "Untitled")}</h3>
       <div class="card-sub">
-        <span class="rating">⭐ ${rating}</span>
+        <span class="rating">Rated ${rating}</span>
         <span class="release">${releaseYear}</span>
       </div>
       ${genres}
@@ -302,7 +302,7 @@ function renderTvCard(show) {
     <div class="card-meta">
       <h3 class="card-title">${escapeHtml(show.name || "Untitled")}</h3>
       <div class="card-sub">
-        <span class="rating">⭐ ${rating}</span>
+        <span class="rating">Rated ${rating}</span>
         <span class="release">${year}</span>
       </div>
       ${genres}
@@ -332,7 +332,7 @@ function renderAnimeCard(anime) {
     <div class="card-meta">
       <h3 class="card-title">${escapeHtml(anime.title || "Untitled")}</h3>
       <div class="card-sub">
-        <span class="rating">⭐ ${rating}</span>
+        <span class="rating">Rated ${rating}</span>
         <span class="release">${year}</span>
       </div>
       ${genres}
@@ -721,7 +721,7 @@ async function loadSuggestions() {
   };
   if (!session && accountsDown) return showUnavailable();
   if (!session) {
-    content.innerHTML = `<div class="foryou-page"><div class="foryou-empty"><div class="foryou-empty-icon">🔒</div><h3>Sign in to see your picks</h3><p>We'll personalise suggestions based on your watchlist and watch history.</p><button class="pill-btn" onclick="openAuthModal()" style="background:var(--accent);color:white;border-color:var(--accent);">Sign In</button></div></div>`;
+    content.innerHTML = `<div class="foryou-page"><div class="foryou-empty"><div class="foryou-empty-icon"></div><h3>Sign in to see your picks</h3><p>We'll personalise suggestions based on your watchlist and watch history.</p><button class="pill-btn" onclick="openAuthModal()" style="background:var(--accent);color:white;border-color:var(--accent);">Sign In</button></div></div>`;
     if (loadingEl) loadingEl.style.display = "none";
     return;
   }
@@ -751,12 +751,12 @@ async function loadSuggestions() {
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const hero = document.createElement("div");
   hero.className = "foryou-hero";
-  hero.innerHTML = `<h2>✨ ${greet}, ${escapeHtml(name)}!</h2><p>Here's everything lined up for you — your queue and picks we think you'll love.</p>`;
+  hero.innerHTML = `<h2>${greet}, ${escapeHtml(name)}!</h2><p>Here's everything lined up for you — your queue and picks we think you'll love.</p>`;
   page.appendChild(hero);
 
   // ---- Watchlist section ----
   if (watchlistItems.length) {
-    const sec = makeFySection("📋 Your Watchlist", watchlistItems.length);
+    const sec = makeFySection("Your Watchlist", watchlistItems.length);
     const grid = document.createElement("div");
     grid.className = "foryou-grid";
     watchlistItems.forEach((item) => grid.appendChild(makeFyCard(item)));
@@ -805,7 +805,7 @@ async function loadSuggestions() {
   if (!watchlistItems.length && !watchedItems.length) {
     const empty = document.createElement("div");
     empty.className = "foryou-empty";
-    empty.innerHTML = `<div class="foryou-empty-icon">🎬</div><h3>Nothing here yet</h3><p>Add movies, shows, or anime to your watchlist and start watching to get personalised picks.</p><a href="/browse" class="pill-btn" style="background:var(--accent);color:white;border-color:var(--accent);">Start Exploring</a>`;
+    empty.innerHTML = `<div class="foryou-empty-icon"></div><h3>Nothing here yet</h3><p>Add movies, shows, or anime to your watchlist and start watching to get personalised picks.</p><a href="/browse" class="pill-btn" style="background:var(--accent);color:white;border-color:var(--accent);">Start Exploring</a>`;
     page.appendChild(empty);
   } else if (!watchedItems.length && watchlistItems.length) {
     const hint = document.createElement("div");
@@ -853,7 +853,7 @@ function handleContentTypeClick(event) {
     if (navLinks) navLinks.querySelectorAll(".nav-link").forEach((b) => (b.style.display = "none"));
     const bar = document.getElementById("genreBar");
     if (bar) bar.style.display = "none";
-    pageTitle.textContent = "✨ For You";
+    pageTitle.textContent = "For You";
     pageHint.textContent = "Personalised picks based on your watch history.";
     loadSuggestions();
   } else {
@@ -1038,7 +1038,7 @@ if (container) {
     if (bar) bar.style.display = "none";
     const sugSection = document.getElementById("suggestionsSection");
     if (sugSection) sugSection.style.display = "block";
-    if (pageTitle) pageTitle.textContent = "✨ For You";
+    if (pageTitle) pageTitle.textContent = "For You";
     if (pageHint) pageHint.textContent = "Personalised picks based on your watch history.";
     loadSuggestions();
   } else {

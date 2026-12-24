@@ -13,7 +13,7 @@
 <body>
     <nav class="navbar navbar--detail">
         <div class="nav-brand">
-            <div class="logo">🎬</div>
+            <div class="logo"></div>
             <div class="brand-text">
                 <div class="brand-title">WatchNextAI</div>
                 <div class="brand-subtitle">My Profile</div>
@@ -23,7 +23,7 @@
             <a class="pill-btn" href="/">← Discover</a>
             <span id="authGreeting" class="auth-greeting" style="display:none;"></span>
             <button id="themeToggle" class="pill-btn" type="button">
-                <span id="themeIcon">🌙</span>
+                <span id="themeIcon"></span>
                 <span id="themeLabel">Dark</span>
             </button>
             <button id="authBtn" class="pill-btn" type="button" onclick="openAuthModal()">Sign In</button>
@@ -33,7 +33,7 @@
     <main class="page">
         <!-- Not logged in state -->
         <div id="notLoggedIn" style="display:none; text-align:center; padding:4rem 1rem;">
-            <div style="font-size:3rem; margin-bottom:1rem;">🔒</div>
+            <div style="font-size:3rem; margin-bottom:1rem;"></div>
             <h2 style="margin-bottom:.5rem;">Sign in to view your profile</h2>
             <p style="color:var(--fg-muted); margin-bottom:1.5rem;">Track what you've watched and what's on your list.</p>
             <button class="pill-btn" onclick="openAuthModal()" style="background:var(--accent);color:white;border-color:var(--accent);">Sign In</button>
@@ -43,7 +43,7 @@
         <div id="profileContent" style="display:none;">
             <!-- Header -->
             <div class="profile-header">
-                <div class="profile-avatar" id="profileAvatar">🎬</div>
+                <div class="profile-avatar" id="profileAvatar"></div>
                 <div>
                     <h1 class="profile-name" id="profileName">Loading…</h1>
                     <p class="profile-email" id="profileEmail"></p>
@@ -68,7 +68,7 @@
 
             <!-- Tabs -->
             <div class="profile-tabs">
-                <button class="profile-tab active" id="tabWatchlist" onclick="switchTab('watchlist')">📋 Watchlist</button>
+                <button class="profile-tab active" id="tabWatchlist" onclick="switchTab('watchlist')">Watchlist</button>
                 <button class="profile-tab" id="tabWatching" onclick="switchTab('watching')">▶ Watching</button>
                 <button class="profile-tab" id="tabWatched" onclick="switchTab('watched')">✓ Watched</button>
             </div>
@@ -101,7 +101,7 @@
         <!-- Security / MFA Section -->
         <div id="securitySection" style="display:none; margin-top:2rem;">
             <h2 style="font-size:1.1rem;font-weight:700;margin:0 0 1rem;display:flex;align-items:center;gap:.5rem;">
-                🔐 Security
+                Security
             </h2>
             <div style="background:var(--card);border:1px solid var(--border);border-radius:1rem;padding:1.25rem 1.5rem;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
@@ -355,7 +355,7 @@
                 || 'there';
             const initial = name.charAt(0).toUpperCase();
             document.getElementById('profileAvatar').textContent = initial;
-            document.getElementById('profileName').textContent = `Hi, ${name}! 👋`;
+            document.getElementById('profileName').textContent = `Hi, ${name}! `;
             document.getElementById('profileEmail').textContent = session.user.email || '';
 
             await Promise.all([
@@ -397,7 +397,7 @@
             document.getElementById('mfaBtn').style.display = '';
             const active  = factors.totp?.filter(f => f.status === 'verified') || [];
             if (active.length > 0) {
-                document.getElementById('mfaStatus').textContent = '✅ Enabled — your account is protected';
+                document.getElementById('mfaStatus').textContent = '✓ Enabled — your account is protected';
                 document.getElementById('mfaBtn').textContent    = 'Disable 2FA';
                 document.getElementById('mfaBtn').style.cssText += ';border-color:#ef4444;color:#ef4444;';
                 document.getElementById('mfaBtn').dataset.factorId = active[0].id;
@@ -444,7 +444,7 @@
             const v = await mfaVerify(_mfaEnrollId, ch.challengeId, code);
             if (!v.success) { errEl.textContent = v.error || 'Invalid code. Try again.'; return; }
             document.getElementById('mfaEnrollBox').style.display = 'none';
-            window.showToast('2FA enabled! Your account is now more secure. 🔐');
+            window.showToast('2FA enabled! Your account is now more secure. ');
             await loadMfaSecurity();
         }
 
