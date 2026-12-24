@@ -50,7 +50,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 /* shared surfaces: square, flat */
 .card, .chip, .search, .modal, .modal input, .modal-submit, .toast, .profile-card, .stat-card, .review-card,
 .cast-card, .more-like-card, .more-like-card img, .person-photo, .person-card img, .foryou-card, .foryou-card img,
-.chatbot-container, .chat-messages, .chat-message, .chat-input, .chat-send-btn, .comment-input, .comment-submit,
+.comment-input, .comment-submit,
 .show-more-btn, .search-dropdown, .trailer-block iframe, .poster, .poster.big { border-radius:0 !important; box-shadow:none; }
 .card:hover { box-shadow:none; }
 
@@ -66,7 +66,6 @@ html[data-theme="dark"] #watchlistBtn { background:var(--fg); border-color:var(-
 html[data-theme="dark"] #watchlistBtn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
 .trailer-block h2, .cast-section h2, .providers-section h2, .more-like-section h2, .reviews-section h2,
 .comments-section h2, .person-filmography h2 { font-size:1.9rem; border-bottom:3px solid var(--fg); padding-bottom:6px; }
-.chatbot-container { background:var(--card); border:2px solid var(--border); }
 .footer { border-top:6px solid var(--fg); }
 .footer-links a, .card-genre-tag { color:var(--accent-text); }
 

@@ -1,0 +1,45 @@
+/* Trailers page. Nothing here may sit on top of or around the player. */
+.tr-app { display:flex; flex-direction:column; height:calc(100vh - 56px); height:calc(100dvh - 56px); min-height:480px; }
+.tr-app [hidden] { display:none; }
+.tr-nav.navbar { position:static; flex:none; }
+body > .legal-footer { padding:20px 16px; }
+
+.tr-start { margin:auto; max-width:56ch; padding:24px; overflow-y:auto; }
+.tr-start a { color:var(--accent-text); text-decoration:underline; }
+.tr-start-btn { min-height:48px; padding-inline:36px; cursor:pointer; }
+
+.tr-toolbar { flex:none; display:flex; align-items:center; gap:10px; padding:8px 16px; }
+.tr-toolbar .pill-btn { min-height:44px; cursor:pointer; }
+.tr-status { margin:0; min-width:0; color:var(--text); font-size:.9rem; }
+
+.tr-feed { flex:1; min-height:0; position:relative; overflow-y:auto; scroll-snap-type:y proximity; }
+.tr-slide { min-height:100%; scroll-snap-align:start; box-sizing:border-box; padding-bottom:24px; }
+
+/* Never under 200x200. */
+.tr-stage { width:100%; min-width:200px; height:56.25vw; max-height:60vh; min-height:200px; }
+.tr-stage iframe { display:block; width:100%; height:100%; border:0; }
+
+.tr-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:12px 16px 0; }
+.tr-actions .pill-btn { min-height:44px; justify-content:center; cursor:pointer; }
+.tr-actions .pill-btn[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+.tr-actions .pill-btn:disabled { opacity:.6; cursor:default; }
+.tr-note { margin:0; padding:8px 16px 0; min-height:1.4em; color:var(--text); }
+
+.tr-info { padding:8px 16px 0; min-width:0; overflow-wrap:break-word; }
+.tr-info img { width:120px; aspect-ratio:2/3; object-fit:cover; display:block; margin-bottom:12px; }
+.tr-info h2 { margin:0 0 6px; font-size:2rem; line-height:1; }
+.tr-info p { margin:0 0 10px; }
+.tr-info .meta { margin:0 0 8px; }
+.tr-info a { color:var(--accent-text); font-weight:700; display:inline-flex; align-items:center; min-height:44px; }
+
+/* Side by side only while the player can still be 480x270 or more. */
+@media (min-width:900px) {
+  .tr-feed { scroll-snap-type:y mandatory; }
+  .tr-slide { display:grid; grid-template-columns:minmax(480px,1fr) minmax(280px,360px); gap:32px; align-content:center; align-items:start; padding:16px 24px; }
+  .tr-main { min-width:0; }
+  .tr-stage { width:max(480px, min(100%, calc((100vh - 320px) * 16 / 9))); height:auto; max-height:none; min-height:270px; aspect-ratio:16/9; margin-inline:auto; }
+  .tr-actions { grid-template-columns:repeat(4,1fr); padding-inline:0; }
+  .tr-note, .tr-info { padding-inline:0; }
+  .tr-info { padding-top:0; }
+  .tr-info img { width:180px; }
+}

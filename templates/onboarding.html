@@ -217,6 +217,12 @@
         </div>
     </main>
 
+    <footer class="footer">
+        <div class="footer-content">
+            {% include "_legal_footer.html" %}
+        </div>
+    </footer>
+
     <!-- Auth loading overlay (shown while checking session / waiting for email confirm) -->
     <div class="ob-overlay" id="obAuthLoading">
         <div class="ob-spinner"></div>
@@ -477,6 +483,8 @@
 
         function _startOnboarding() {
             _hideLoading();
+            // Every email sign-up lands here with a confirmed session; the server sends it once.
+            checkAuth().then(sendWelcomeEmail);
             loadLibrary().catch(e => console.warn('library error', e))
                 .then(() => { loadFromLibrary(); return loadMore(); })
                 .then(() => { fillCards(); _setupSwipe(); });

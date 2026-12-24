@@ -20,20 +20,6 @@
             width: 100%; aspect-ratio: 16/9;
             border: 1px solid var(--border); border-radius: var(--radius); background: #000;
         }
-        .chatbot-container {
-            margin-top: 2rem; padding: 1.5rem;
-            background: var(--card); border-radius: 1rem; border: 1px solid var(--border);
-        }
-        .chatbot-header { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; font-size: 1.1rem; font-weight: 700; }
-        .chat-messages { max-height: 380px; overflow-y: auto; margin-bottom: 1rem; padding: 1rem; background: var(--bg); border-radius: .5rem; }
-        .chat-message { margin-bottom: 1rem; padding: .75rem 1rem; border-radius: .75rem; max-width: 80%; }
-        .chat-message.user { background: var(--accent); color: white; margin-left: auto; }
-        .chat-message.bot { background: var(--card); border: 1px solid var(--border); }
-        .chat-input-container { display: flex; gap: .5rem; }
-        .chat-input { flex: 1; padding: .75rem 1rem; background: var(--bg); border: 1px solid var(--border); border-radius: .5rem; color: var(--fg); font-family: inherit; }
-        .chat-send-btn { padding: .75rem 1.5rem; background: var(--accent); color: white; border: none; border-radius: .5rem; cursor: pointer; font-weight: 700; }
-        .chat-send-btn:hover { opacity: .9; }
-        .chat-send-btn:disabled { opacity: .5; cursor: not-allowed; }
         .providers-section { margin-top: 2rem; }
         .providers-section h2 { margin: 0 0 .75rem; font-size: 1.2rem; }
         .providers-group { margin-bottom: 1rem; }
@@ -140,20 +126,14 @@
                 </div>
                 <div class="comments-list" id="commentsList"><p class="comment-empty">Loading comments…</p></div>
             </div>
-
-            <div class="chatbot-container">
-                <div class="chatbot-header"><span></span><span>Chat about this movie</span></div>
-                <div class="chat-messages" id="chatMessages">
-                    <div class="chat-message bot">Hi! Ask me anything about the plot, characters, themes, or get recommendations for similar movies!</div>
-                </div>
-                <div class="chat-input-container">
-                    <input type="text" id="chatInput" class="chat-input" placeholder="Ask about the movie…"
-                        onkeypress="if(event.key==='Enter') sendMessage()" />
-                    <button id="chatSendBtn" class="chat-send-btn" onclick="sendMessage()">Send</button>
-                </div>
-            </div>
         </div>
     </main>
+
+    <footer class="footer">
+        <div class="footer-content">
+            {% include "_legal_footer.html" %}
+        </div>
+    </footer>
 
     <!-- Auth Modal -->
     <div class="modal-overlay" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
@@ -345,30 +325,6 @@
                     document.getElementById('trailerBlock').style.display = 'block';
                 }
             } catch {}
-        }
-
-        async function sendMessage() {
-            const input   = document.getElementById('chatInput');
-            const sendBtn = document.getElementById('chatSendBtn');
-            const message = input.value.trim();
-            if (!message || !movieData) return;
-            addChatMessage(message, 'user');
-            input.value = ''; sendBtn.disabled = true;
-            try {
-                const res = await fetch('/api/chat', {
-                    method: 'POST', headers: {'Content-Type':'application/json'},
-                    body: JSON.stringify({ movie_title: movieData.title, movie_overview: movieData.overview, message })
-                });
-                const data = await res.json().catch(() => ({}));
-                addChatMessage((res.ok && data.response) || data.error || 'Chat is unavailable right now. Please try again later.', 'bot');
-            } catch { addChatMessage('Could not reach chat. Check your connection and try again.', 'bot'); }
-            finally { sendBtn.disabled = false; }
-        }
-        function addChatMessage(text, sender) {
-            const c = document.getElementById('chatMessages');
-            const d = document.createElement('div');
-            d.className = `chat-message ${sender}`; d.textContent = text;
-            c.appendChild(d); c.scrollTop = c.scrollHeight;
         }
 
         async function loadUserStatus() {

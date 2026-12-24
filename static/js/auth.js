@@ -217,16 +217,17 @@ async function signOut() {
     return { success: true };
 }
 
-// Schedule a check-in email (best-effort, silent)
-function _scheduleCheckinEmail(session, title, mediaType) {
-    const email = session?.user?.email;
-    if (!email) return;
-    const userName = session.user?.user_metadata?.full_name || '';
-    fetch('/api/schedule-checkin-email', {
+// Ask the server to email the signed-in user (best-effort, silent). It decides whether to.
+function _requestEmail(session, path, body) {
+    if (!session?.access_token) return;
+    fetch(path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, title: title || 'your title', media_type: mediaType || 'movie', user_name: userName })
-    }).catch(() => {});
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify(body || {})
+    })?.catch(() => {});
+}
+function sendWelcomeEmail(session) {
+    _requestEmail(session, '/api/send-welcome-email');
 }
 
 // Add to watchlist
@@ -251,8 +252,8 @@ async function addToWatchlist(mediaId, mediaType, title, posterPath) {
         return { success: false, error: _friendlyError(error) };
     }
 
-    // Schedule check-in reminder 1-5 hours after adding
-    _scheduleCheckinEmail(session, title, mediaType);
+    // A reminder, for users who turned emails on
+    _requestEmail(session, '/api/schedule-checkin-email', { media_id: Number(mediaId), media_type: mediaType });
 
     return { success: true };
 }
@@ -321,9 +322,6 @@ async function markAsWatched(mediaId, mediaType, title, rating, posterPath) {
         console.error('Mark as watched error:', error);
         return { success: false, error: _friendlyError(error) };
     }
-
-    // Schedule check-in reminder 1-5 hours after adding
-    _scheduleCheckinEmail(session, title, mediaType);
 
     return { success: true };
 }

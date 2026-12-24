@@ -1,19 +1,12 @@
 from flask import Flask, render_template, request, jsonify, redirect
 import os
 import re
-import smtplib
-import threading
 import time
-import random
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
-from email.utils import formataddr
 from pathlib import Path
 from xml.sax.saxutils import escape
 import requests
 from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
-from groq import Groq
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 
@@ -62,17 +55,7 @@ SUPABASE_ANON = os.getenv("SUPABASE_ANON_KEY",
     "xxbHF1cmd0aGtka254d3dneWd4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA5NDkzNDcsImV"
     "4cCI6MjA4NjUyNTM0N30.OzS9coMZ3YJc9lumZWrIo5aQS2zT0YHHu3I1rKDoioI"
 )
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-# Groq retires models regularly, so the model can be changed without a code change.
-GROQ_MODEL = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
-CHAT_UNAVAILABLE = "Chat is unavailable right now. Please try again later."
 SUPPORTED_COMMENT_MEDIA_TYPES = {"movie", "tv"}
-
-# Initialize Groq client
-if GROQ_API_KEY:
-    groq_client = Groq(api_key=GROQ_API_KEY, timeout=25.0, max_retries=1)
-else:
-    groq_client = None
 
 if not TMDB_API_KEY:
     app.logger.warning("TMDB_API_KEY is not configured. TMDB-backed routes will fail until it is set.")
@@ -209,7 +192,7 @@ def _tmdb_page(media_type, media_id):
         **extra,
     )
     page["overview"] = data.get("overview") or "No overview available."
-    # What the page's buttons and chat read if they are used before its script has refetched.
+    # What the page's buttons read if they are used before its script has refetched.
     seed = {title_key: name, "overview": data.get("overview"), "poster_path": poster}
     return 200, page, seed
 
@@ -399,79 +382,6 @@ def get_movie_trailer(movie_id):
         return jsonify({"key": trailer.get("key")})
     
     return jsonify({"key": None})
-
-
-@app.route("/api/chat", methods=["POST"])
-@limiter.limit("20 per hour")
-def chat():
-    if not groq_client:
-        app.logger.error("Chat requested but GROQ_API_KEY is not configured.")
-        return jsonify({"error": CHAT_UNAVAILABLE}), 503
-
-    try:
-        data = request.get_json(silent=True) or {}
-        if not isinstance(data, dict):
-            return jsonify({"error": "Invalid JSON body."}), 400
-        movie_title    = str(data.get("movie_title", ""))[:200]
-        movie_overview = str(data.get("movie_overview", ""))[:1000]
-        user_message   = str(data.get("message", "")).strip()
-
-        if not user_message:
-            return jsonify({"error": "No message provided."}), 400
-        if len(user_message) > 500:
-            return jsonify({"error": "Message too long (max 500 characters)."}), 400
-        
-        # Create context-aware prompt
-        system_prompt = f"""You are a friendly movie discussion assistant. You're currently discussing the movie '{movie_title}'. 
-        
-Movie Overview: {movie_overview}
-        
-Help users by:
-- Answering questions about the movie
-- Discussing themes, characters, and plot points
-- Providing insights and analysis
-- Recommending similar movies
-- Being conversational and engaging
-
-Keep responses concise (2-3 paragraphs max) and friendly."""
-        
-        # gpt-oss models reason before answering and those tokens count towards the limit, so
-        # keep the effort low and leave room for the reply. groq 0.18 has no named arguments
-        # for these options, hence extra_body. Other models reject them.
-        options = {}
-        if GROQ_MODEL.startswith("openai/gpt-oss"):
-            options["extra_body"] = {"reasoning_effort": "low", "include_reasoning": False}
-
-        # Call Groq API
-        chat_completion = groq_client.chat.completions.create(
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_message}
-            ],
-            model=GROQ_MODEL,
-            temperature=0.7,
-            max_completion_tokens=1500,
-            **options,
-        )
-        
-        choice = chat_completion.choices[0]
-        response_text = (choice.message.content or "").strip()
-        if not response_text:
-            app.logger.error(
-                "Groq returned an empty reply (model=%s, finish_reason=%s)",
-                GROQ_MODEL, choice.finish_reason,
-            )
-            return jsonify({"error": CHAT_UNAVAILABLE}), 502
-
-        return jsonify({"response": response_text})
-
-    except Exception as exc:
-        # The user gets a generic message; the cause (e.g. a retired model) goes to the log.
-        app.logger.error(
-            "Groq chat failed (model=%s, status=%s): %s: %s",
-            GROQ_MODEL, getattr(exc, "status_code", None), type(exc).__name__, exc,
-        )
-        return jsonify({"error": CHAT_UNAVAILABLE}), 502
 
 
 @app.route("/health")
@@ -752,83 +662,19 @@ def global_search():
 @app.route('/api/send-welcome-email', methods=['POST'])
 @limiter.limit("5 per 15 minutes")
 def send_welcome_email():
-    smtp_host = os.getenv('SMTP_HOST', 'smtp.gmail.com')
-    smtp_port = int(os.getenv('SMTP_PORT', '587'))
-    smtp_user = os.getenv('SMTP_USER')
-    smtp_pass = os.getenv('SMTP_PASS')
-
-    if not smtp_user or not smtp_pass:
-        # Email service not configured — skip silently
-        return jsonify({'success': True, 'note': 'Email service not configured'})
-
-    data = request.get_json(silent=True) or {}
-    to_email = data.get('email', '').strip()[:254]
-    if not to_email or not _EMAIL_RE.match(to_email):
-        return jsonify({'error': 'Invalid email address'}), 400
-
-    from datetime import datetime, timezone
-    agreed_at = data.get('agreed_at') or datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
-
-    html_body = f"""<!DOCTYPE html>
-<html><head><style>
-  body{{margin:0;padding:0;background:#0b0f18;font-family:'Segoe UI',Arial,sans-serif;}}
-  .wrap{{max-width:560px;margin:40px auto;background:rgba(255,255,255,0.06);
-         border:1px solid rgba(148,163,184,0.2);border-radius:18px;padding:40px;}}
-  h1{{color:#7c3aed;margin:0 0 16px;font-size:1.6rem;}}
-  p{{color:#cbd5e1;line-height:1.65;margin:0 0 12px;}}
-  ul{{color:#cbd5e1;line-height:2.2;padding-left:1.5rem;margin:0 0 20px;}}
-  .cta{{display:inline-block;margin-top:8px;padding:14px 28px;
-        background:#7c3aed;color:#fff;border-radius:999px;
-        text-decoration:none;font-weight:700;font-size:0.95rem;}}
-  .tc-box{{margin-top:28px;padding:16px 20px;background:rgba(124,58,237,0.12);
-           border:1px solid rgba(124,58,237,0.35);border-radius:12px;}}
-  .tc-box h3{{color:#a78bfa;margin:0 0 8px;font-size:.95rem;}}
-  .tc-box p{{color:#94a3b8;font-size:.82rem;margin:0;}}
-  .footer{{margin-top:32px;padding-top:16px;
-           border-top:1px solid rgba(148,163,184,0.2);
-           color:rgba(203,213,225,0.5);font-size:12px;}}
-</style></head><body>
-<div class="wrap">
-  <h1>🎬 Welcome to WatchNextAI!</h1>
-  <p>Hey! We're so glad you joined the family. 🎉</p>
-  <p>Here's what's waiting for you:</p>
-  <ul>
-    <li>🎬 Thousands of Movies, TV Shows</li>
-    <li>🤖 AI chat to geek out about your favourites</li>
-    <li>📋 Your personal Watchlist</li>
-    <li>✓ Track everything you've watched</li>
-  </ul>
-  <p>Jump in and find your next obsession.</p>
-  <a class="cta" href="https://watchnextai.vercel.app">Start Discovering →</a>
-  <div class="tc-box">
-    <h3>📋 Terms &amp; Conditions Agreement</h3>
-    <p>By creating your account, you confirmed that you have read and agreed to WatchNextAI's
-       <a href="https://watchnextai.vercel.app/terms" style="color:#a78bfa;">Terms &amp; Conditions</a>
-       and <a href="https://watchnextai.vercel.app/privacy" style="color:#a78bfa;">Privacy Policy</a>.<br>
-       Agreement recorded on: <strong style="color:#cbd5e1;">{agreed_at}</strong></p>
-  </div>
-  <div class="footer">
-    WatchNextAI &nbsp;·&nbsp; {to_email}<br>
-    If you didn't sign up, you can safely ignore this email.
-  </div>
-</div>
-</body></html>"""
-
+    """Once per account, to the signed-in user's own address. The body is ignored."""
     try:
-        msg = MIMEMultipart('alternative')
-        msg['Subject'] = '🎬 Welcome to WatchNextAI!'
-        msg['From']    = formataddr(('WatchNextAI', smtp_user))
-        msg['To']      = to_email
-        msg.attach(MIMEText(html_body, 'html'))
-
-        with smtplib.SMTP(smtp_host, smtp_port) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_pass)
-            server.sendmail(smtp_user, to_email, msg.as_string())
-
-        return jsonify({'success': True})
-    except Exception:
-        return jsonify({'success': False, 'error': 'Failed to send email. Please try again.'}), 500
+        user, _ = current_user()
+    except AuthError as exc:
+        return jsonify({'error': str(exc)}), exc.status
+    from backend import digest
+    if not digest.mail_ready():
+        return jsonify({'sent': False})
+    try:
+        return jsonify({'sent': digest.send_welcome(user)})
+    except (digest.Unavailable, OSError, ValueError) as exc:  # SMTPException is an OSError
+        app.logger.error("Welcome email not sent: %s", type(exc).__name__)
+        return jsonify({'sent': False}), 503
 
 
 @app.route('/profile')
@@ -848,94 +694,34 @@ def privacy():
     return render_template('privacy.html')
 
 
-def _send_checkin_email(to_email, title, media_type, user_name):
-    smtp_host = os.getenv('SMTP_HOST', 'smtp.gmail.com')
-    smtp_port = int(os.getenv('SMTP_PORT', '587'))
-    smtp_user = os.getenv('SMTP_USER')
-    smtp_pass = os.getenv('SMTP_PASS')
-    if not smtp_user or not smtp_pass:
-        return
-
-    greeting = f"Hey {user_name}!" if user_name else "Hey!"
-    type_label = {'movie': 'movie', 'tv': 'TV show'}.get(media_type, 'title')
-
-    html_body = f"""<!DOCTYPE html>
-<html><head><style>
-  body{{margin:0;padding:0;background:#0b0f18;font-family:'Segoe UI',Arial,sans-serif;}}
-  .wrap{{max-width:520px;margin:40px auto;background:rgba(255,255,255,0.06);
-         border:1px solid rgba(148,163,184,0.2);border-radius:18px;padding:36px;}}
-  h2{{color:#7c3aed;margin:0 0 14px;font-size:1.35rem;}}
-  p{{color:#cbd5e1;line-height:1.65;margin:0 0 12px;}}
-  .title{{color:#fff;font-weight:700;}}
-  .cta{{display:inline-block;margin-top:10px;padding:12px 26px;
-        background:#7c3aed;color:#fff;border-radius:999px;
-        text-decoration:none;font-weight:700;font-size:.92rem;}}
-  .footer{{margin-top:28px;padding-top:14px;
-           border-top:1px solid rgba(148,163,184,0.2);
-           color:rgba(203,213,225,0.45);font-size:11px;}}
-</style></head><body>
-<div class="wrap">
-  <h2>📺 WatchNextAI Check-in</h2>
-  <p>{greeting} Just checking in on you.</p>
-  <p>You recently added <span class="title">{title}</span> to your list.
-     How are you getting on with it? Have you started watching yet?</p>
-  <p>Whatever stage you're at — we've got plenty more {type_label}s lined up for you
-     when you're ready for your next pick.</p>
-  <a class="cta" href="https://watchnextai.vercel.app/profile">Check my list →</a>
-  <div class="footer">
-    WatchNextAI &nbsp;·&nbsp; {to_email}<br>
-    You received this because you added content to your list. To stop these, remove items from your list.
-  </div>
-</div>
-</body></html>"""
-
-    try:
-        msg = MIMEMultipart('alternative')
-        msg['Subject'] = f'📺 Still thinking about {title}?'
-        msg['From']    = formataddr(('WatchNextAI', smtp_user))
-        msg['To']      = to_email
-        msg.attach(MIMEText(html_body, 'html'))
-        with smtplib.SMTP(smtp_host, smtp_port) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_pass)
-            server.sendmail(smtp_user, to_email, msg.as_string())
-    except Exception:
-        pass  # best-effort; never surface email errors to users
-
-
 @app.route('/api/schedule-checkin-email', methods=['POST'])
 @limiter.limit("5 per 15 minutes")
 def schedule_checkin_email():
-    smtp_user = os.getenv('SMTP_USER')
-    smtp_pass = os.getenv('SMTP_PASS')
-    if not smtp_user or not smtp_pass:
-        return jsonify({'success': True, 'note': 'Email service not configured'})
-
-    data = request.get_json(silent=True) or {}
-    to_email   = data.get('email', '').strip()[:254]
-    title      = str(data.get('title', 'your title')).strip()[:200]
-    media_type = str(data.get('media_type', 'movie')).strip()
-    user_name  = str(data.get('user_name', '')).strip()[:100]
-
-    if not to_email or not _EMAIL_RE.match(to_email):
-        return jsonify({'error': 'Invalid email address'}), 400
-    if media_type not in SUPPORTED_COMMENT_MEDIA_TYPES:
-        media_type = 'movie'
-
-    # Schedule send 1–5 hours from now (in seconds)
-    delay_seconds = random.randint(3600, 18000)
-    t = threading.Timer(delay_seconds, _send_checkin_email, args=[to_email, title, media_type, user_name])
-    t.daemon = True
-    t.start()
-
-    return jsonify({'success': True, 'scheduled_in_seconds': delay_seconds})
+    """Queue a reminder about a watchlist title, for users who opted in. The daily cron sends it."""
+    try:
+        user, _ = current_user()
+    except AuthError as exc:
+        return jsonify({'error': str(exc)}), exc.status
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    media_type, media_id = data.get('media_type'), data.get('media_id')
+    if media_type not in ('movie', 'tv') or type(media_id) is not int or not 1 <= media_id <= 10_000_000:
+        return jsonify({'error': 'media_type and media_id are required.'}), 400
+    from backend import digest
+    if os.getenv('DIGEST_ENABLED') != '1' or not digest.mail_ready():
+        return jsonify({'scheduled': False})
+    try:
+        return jsonify({'scheduled': digest.queue_checkin(user['id'], media_type, media_id)})
+    except digest.Unavailable as exc:
+        app.logger.error("Check-in not queued: %s", exc)
+        return jsonify({'scheduled': False}), 503
 
 
 # ── Person / Cast pages ────────────────────────────────────────────────────────
 
 # ── robots.txt and sitemap.xml ────────────────────────────────────────────────
 
-_SITEMAP_PAGES = ("/", "/browse", "/privacy", "/terms")
+_SITEMAP_PAGES = ("/", "/browse", "/trailers", "/privacy", "/terms")
 _SITEMAP_TMDB_LISTS = (
     ("movie", "/trending/movie/week", 1), ("movie", "/movie/popular", 1),
     ("movie", "/movie/popular", 2), ("movie", "/movie/top_rated", 1),
@@ -1165,6 +951,14 @@ def post_comment():
         return jsonify({"success": True, "comment": resp.json()[0] if resp.json() else {}})
     except Exception:
         return jsonify({"error": "Could not save comment. Please try again."}), 502
+
+
+# Imported last: both modules import this one.
+from backend.digest import bp as digest_bp  # noqa: E402
+from backend.trailers import bp as trailers_bp  # noqa: E402
+
+app.register_blueprint(digest_bp)
+app.register_blueprint(trailers_bp)
 
 
 if __name__ == "__main__":

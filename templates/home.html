@@ -23,6 +23,7 @@
       <a class="nav-link active" href="/">Home</a>
       <a class="nav-link" href="/browse?type=movies">Movies</a>
       <a class="nav-link" href="/browse?type=tv">TV Shows</a>
+      <a class="nav-link" href="/trailers">Trailers</a>
       <a class="nav-link" id="forYouNavLink" href="/browse?type=foryou" style="display:none;">For You</a>
     </div>
 
@@ -68,11 +69,7 @@
     <footer class="footer">
       <div class="footer-content">
         <p>&copy; 2026 WatchNextAI. All rights reserved.</p>
-        <div class="footer-links">
-          <a href="/terms">Terms &amp; Conditions</a>
-          <span>|</span>
-          <a href="/privacy">Privacy Policy</a>
-        </div>
+        {% include "_legal_footer.html" %}
       </div>
     </footer>
   </main>

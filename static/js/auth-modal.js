@@ -467,10 +467,6 @@ async function _handleSignInOrUp() {
     if (_authMode === 'signup') {
       const result = await signUp(email, password, displayName || undefined);
       if (!result.success) { if (errEl) errEl.textContent = result.error; return; }
-      fetch('/api/send-welcome-email', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, agreed_at: new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC' })
-      }).catch(() => {});
       if (result.session) {
         // Email confirmation OFF — immediately signed in
         closeAuthModal(); updateAuthUI(); window.location.href = '/onboarding';

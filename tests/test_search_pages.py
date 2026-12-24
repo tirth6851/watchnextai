@@ -90,20 +90,20 @@ class SearchPageTests(unittest.TestCase):
             self.assertEqual(self.locations(), urls)
             self.assertEqual(get.call_count, calls)
         self.assertEqual(urls, [SITE_URL + p for p in
-                                ("/", "/browse", "/privacy", "/terms", "/movie/5", "/tv/5")])
+                                ("/", "/browse", "/trailers", "/privacy", "/terms", "/movie/5", "/tv/5")])
 
     def test_sitemap_survives_outages_and_keeps_the_last_full_copy(self):
         down = requests.exceptions.ConnectionError("down")
         with patch("requests.get", side_effect=down):
-            self.assertEqual(len(self.locations()), 4)
+            self.assertEqual(len(self.locations()), 5)
         with patch.object(app_module, "SITEMAP_RETRY_SECONDS", 0), \
                 patch.object(app_module, "SITEMAP_CACHE_SECONDS", 0):
             reset_sitemap_cache()
             with patch("requests.get", side_effect=down):
-                self.assertEqual(len(self.locations()), 4)
+                self.assertEqual(len(self.locations()), 5)
             with patch("requests.get", side_effect=fake_get):
                 full = self.locations()
-            self.assertEqual(len(full), 6)
+            self.assertEqual(len(full), 7)
             with patch("requests.get", side_effect=down):
                 self.assertEqual(self.locations(), full)
 

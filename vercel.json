@@ -5,5 +5,8 @@
   ],
   "routes": [
     { "src": "/(.*)", "dest": "api/index.py" }
+  ],
+  "crons": [
+    { "path": "/api/cron/digest", "schedule": "0 14 * * *" }
   ]
 }

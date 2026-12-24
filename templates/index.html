@@ -24,6 +24,7 @@
       <div class="content-type-tabs" id="contentTypeTabs">
         <button class="content-type-btn active" data-type="movies">Movies</button>
         <button class="content-type-btn" data-type="tv">TV Shows</button>
+        <a class="nav-link" href="/trailers">Trailers</a>
         <button class="content-type-btn" data-type="foryou">For You</button>
       </div>
 
@@ -131,11 +132,7 @@
     <footer class="footer">
       <div class="footer-content">
         <p>&copy; 2026 WatchNextAI. All rights reserved.</p>
-        <div class="footer-links">
-          <a href="/terms">Terms &amp; Conditions</a>
-          <span>|</span>
-          <a href="/privacy">Privacy Policy</a>
-        </div>
+        {% include "_legal_footer.html" %}
       </div>
     </footer>
   </main>

@@ -1,6 +1,6 @@
 # WatchNextAI 🎬
 
-> A movie and TV show discovery web app powered by Flask and the TMDB API, with recommendations scored from your watch history, an AI chat about each title, user authentication, and a personal watchlist.
+> A movie and TV show discovery web app powered by Flask and the TMDB API, with recommendations scored from your watch history, user authentication, and a personal watchlist.
 
 ---
 
@@ -9,7 +9,7 @@
 - **Movies & TV Shows** — Browse both with dedicated detail pages
 - **Categories** — Discover, Trending, Popular, Top Rated, Upcoming, Now Playing, On Air, Airing Today
 - **Recommendations** — A fixed scoring formula over TMDB's "recommended" and "similar" lists, weighted by your watch history, ratings and genres (no machine learning).
-- **AI Chat** — Ask about a movie or show on its page, answered by a language model through the Groq API
+- **Trailers** — Scroll official YouTube trailers one title at a time
 - **Search** — Movies and TV from TMDB
 - **User Auth** — Sign up / sign in / sign out via Supabase (email + password)
 - **Watchlist** — Save titles to your personal watchlist (requires sign in)
@@ -29,7 +29,6 @@
 | Frontend | HTML, CSS, Vanilla JavaScript, Jinja2 |
 | Auth & DB | Supabase (PostgreSQL) |
 | Movie & TV Data | TMDB API |
-| AI Chat | Groq API |
 | Deployment | Vercel |
 
 ---
@@ -52,11 +51,9 @@ pip install -r requirements.txt
 Create a `.env` file in the root:
 ```env
 TMDB_API_KEY=your_tmdb_api_key
-GROQ_API_KEY=your_groq_api_key
 ```
 
 > TMDB keys are free at [themoviedb.org](https://www.themoviedb.org/settings/api).
-> Groq keys are free at [console.groq.com](https://console.groq.com).
 
 ### 4. Configure Supabase auth
 
@@ -91,11 +88,10 @@ No API keys are needed. The tests of the browser code are skipped if Node.js is 
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `TMDB_API_KEY` | ✅ Yes | [themoviedb.org](https://www.themoviedb.org/settings/api) |
-| `GROQ_API_KEY` | For chat | [console.groq.com](https://console.groq.com) |
-| `GROQ_MODEL` | Optional | Chat model, default `openai/gpt-oss-120b` |
 | `SUPABASE_URL` | Optional | Defaults to shared instance |
 | `SUPABASE_ANON_KEY` | Optional | Defaults to shared instance |
-| `SMTP_USER` / `SMTP_PASS` | Optional | For welcome emails, and check-in emails that are only sent if the server process stays alive for hours (not reliable on Vercel) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SUPABASE_SERVICE_ROLE_KEY`, `MAIL_POSTAL_ADDRESS`, `DIGEST_UNSUBSCRIBE_SECRET` | For email | All needed before any email is sent; run `supabase/digest.sql` first |
+| `DIGEST_ENABLED=1`, `CRON_SECRET` | For opt-in email | Recommendation and check-in emails, sent by the daily cron in `vercel.json` |
 
 4. Deploy — Vercel builds and serves automatically on every push to `main`
 

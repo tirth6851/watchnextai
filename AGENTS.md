@@ -43,4 +43,4 @@ Recent history uses short conventional subjects such as `feat: ...` and `fix: ..
 Pull requests should include a concise summary, linked issue numbers when applicable, and screenshots or short recordings for UI changes. Note any required env vars or Supabase schema changes in the PR description.
 
 ## Security & Configuration Tips
-Set `TMDB_API_KEY` and `GROQ_API_KEY` in a local `.env`. Do not commit secrets. If you change auth or database behavior, update `supabase/schema.sql` and document any required client-side Supabase config changes in `static/js/auth.js`.
+Set `TMDB_API_KEY` in a local `.env`. Do not commit secrets. If you change auth or database behavior, update `supabase/schema.sql` and document any required client-side Supabase config changes in `static/js/auth.js`.

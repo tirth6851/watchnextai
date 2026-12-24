@@ -16,6 +16,7 @@ class AppSmokeTests(unittest.TestCase):
             "/profile",
             "/privacy",
             "/terms",
+            "/trailers",
             "/onboarding",
             "/movie/1",
             "/tv/1",
@@ -67,13 +68,6 @@ class AppSmokeTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.get_json()["error"], "media_type must be movie or tv")
-
-    def test_chat_rejects_non_object_json(self):
-        with patch("backend.app.groq_client", object()):
-            response = self.client.post("/api/chat", data="[1]", content_type="application/json")
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.get_json()["error"], "Invalid JSON body.")
 
     def test_autocomplete_surfaces_tmdb_failures(self):
         with patch("backend.app.TMDB_API_KEY", "tmdb-test"):
