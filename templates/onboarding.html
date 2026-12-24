@@ -187,7 +187,6 @@
         <div class="ob-tabs">
             <button class="ob-tab active" onclick="switchCategory('movies')">Movies</button>
             <button class="ob-tab" onclick="switchCategory('tv')">TV Shows</button>
-            <button class="ob-tab" onclick="switchCategory('anime')">Anime</button>
         </div>
 
         <!-- Card stack -->
@@ -296,16 +295,14 @@
             const request = (async () => {
                 try {
                     for (let tries = 0; tries < 5 && feed.queue.length < 8; tries++) {
-                        const url = cat === 'movies' ? '/api/movies?category=trending&page=' + _page
-                                  : cat === 'tv'     ? '/api/tv_shows?category=trending&page=' + _page
-                                  :                    '/api/anime?category=top&page=' + _page;
+                        const url = (cat === 'movies' ? '/api/movies' : '/api/tv_shows') + '?category=trending&page=' + _page;
                         const res  = await fetch(url);
                         const data = await res.json().catch(() => ({}));
                         if (cat !== _category) return;
                         if (!res.ok) throw new Error(data.error);
                         _loadFailed = false;
                         _page++;
-                        const items = data.movies || data.shows || data.anime || [];
+                        const items = data.movies || data.shows || [];
                         if (!items.length) break;
                         feed.add(items.map(item => ({ ...item, _cat: cat })));
                         feed.rank();
@@ -322,8 +319,7 @@
         // ── Titles like one you picked go into the feed ───────────────────────
         async function addSimilar(cat, id) {
             try {
-                const url = cat === 'anime' ? `/api/anime/${id}/recommendations`
-                    : `/api/recommendations?media_type=${cat === 'movies' ? 'movie' : 'tv'}&media_id=${id}`;
+                const url = `/api/recommendations?media_type=${cat === 'movies' ? 'movie' : 'tv'}&media_id=${id}`;
                 const res  = await fetch(url);
                 const data = await res.json();
                 if (cat !== _category) return;
@@ -358,23 +354,15 @@
 
         // ── Card helpers ──────────────────────────────────────────────────────
         function _itemPoster(item) {
-            if (item._cat === 'anime') {
-                return item.images?.jpg?.large_image_url || item.images?.jpg?.image_url || '';
-            }
             return item.poster_path ? 'https://image.tmdb.org/t/p/w500' + item.poster_path : '';
         }
         function _itemTitle(item) { return item.title || item.name || 'Untitled'; }
         function _itemMeta(item) {
-            if (item._cat === 'anime') {
-                const year = item.aired?.from?.slice(0, 4) || '';
-                const eps  = item.episodes ? `${item.episodes} eps` : '';
-                return [year, eps].filter(Boolean).join(' · ');
-            }
             const year   = (item.release_date || item.first_air_date || '').slice(0, 4);
             const rating = item.vote_average ? `Rated ${item.vote_average.toFixed(1)}` : '';
             return [year, rating].filter(Boolean).join(' · ');
         }
-        function _itemId(item)   { return item.mal_id || item.id; }
+        function _itemId(item)   { return item.id; }
         function _itemType(item) { return item._cat === 'movies' ? 'movie' : item._cat; }
 
         function _fillCard(elId, item) {

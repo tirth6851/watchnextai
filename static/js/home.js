@@ -43,13 +43,8 @@ const GENRES = { 12: "Adventure", 14: "Fantasy", 16: "Animation", 18: "Drama", 2
   9648: "Mystery", 10402: "Music", 10749: "Romance", 10751: "Family", 10752: "War", 10759: "Action and adventure",
   10762: "Kids", 10764: "Reality", 10765: "Sci-fi and fantasy", 10766: "Soap", 10767: "Talk", 10768: "War and politics" };
 
-// One shape for films, series and anime.
+// One shape for films and series.
 function toEntry(item, type) {
-  if (type === "anime") {
-    return { href: `/anime/${item.mal_id}`, title: item.title || "Untitled",
-      poster: item.images?.jpg?.image_url || POSTER_PLACEHOLDER, year: (item.aired?.from || "").slice(0, 4),
-      genres: (item.genres || []).slice(0, 2).map((g) => g.name).join(", "), rating: item.score, overview: item.synopsis || "" };
-  }
   const tv = type === "tv";
   return { href: `/${tv ? "tv" : "movie"}/${item.id}`, title: (tv ? item.name : item.title) || "Untitled",
     poster: item.poster_path ? `https://image.tmdb.org/t/p/w342${item.poster_path}` : POSTER_PLACEHOLDER,
@@ -114,7 +109,7 @@ async function populateShelf(rowId, url, type, key) {
     const items = await fetchList(url, key);
     row.replaceChildren(...items.slice(0, 6).map((item) => makeShelfItem(toEntry(item, type))));
   } catch (e) {
-    showNote(row, type === "anime" && e.message ? e.message : "Could not load this list. Please try again later.");
+    showNote(row, "Could not load this list. Please try again later.");
   }
 }
 
@@ -143,7 +138,7 @@ async function loadRecommendations() {
   const fyLink = document.getElementById("forYouNavLink");
   if (fyLink) fyLink.style.display = "";
 
-  // Fetch the most recently watched movie or TV item (anime not supported by TMDB recs)
+  // Fetch the most recently watched movie or TV item
   const { data: watched, error } = await supabase
     .from("watched")
     .select("media_id, media_type, title")
@@ -186,4 +181,3 @@ async function loadRecommendations() {
 loadRecommendations().catch((e) => console.warn("Recommendations unavailable:", e));
 populateFilms();
 populateShelf("trendingTvRow", "/api/tv_shows?category=trending&page=1", "tv", "shows");
-populateShelf("topAnimeRow", "/api/anime?category=top&page=1", "anime", "anime");

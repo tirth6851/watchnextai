@@ -54,7 +54,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .show-more-btn, .search-dropdown, .trailer-block iframe, .poster, .poster.big { border-radius:0 !important; box-shadow:none; }
 .card:hover { box-shadow:none; }
 
-/* film, series and anime pages */
+/* film and series pages */
 .poster.big { border:0; }
 .detail-title { font-size:clamp(2.6rem,6vw,5rem); line-height:.94; font-stretch:66%; font-weight:900; overflow-wrap:break-word; }
 .detail-overview { font-size:1.15rem; max-width:62ch; color:var(--fg); }

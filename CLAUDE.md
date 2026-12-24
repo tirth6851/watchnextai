@@ -27,7 +27,7 @@ No build step or lint tools. Smoke tests exist: `python -m unittest discover -s 
 
 ## Architecture
 
-**Stack:** Python/Flask backend, Vanilla JS frontend, Jinja2 templates, Supabase (PostgreSQL + auth), TMDB API, Jikan API (anime), Groq API (AI chat).
+**Stack:** Python/Flask backend, Vanilla JS frontend, Jinja2 templates, Supabase (PostgreSQL + auth), TMDB API, Groq API (AI chat).
 
 **Entry point:** `api/index.py` → imports Flask app from `backend/app.py`. Vercel routes all requests here.
 
@@ -35,12 +35,12 @@ No build step or lint tools. Smoke tests exist: `python -m unittest discover -s 
 
 All routes and business logic in one file (~900 lines). Two categories:
 
-- **Page routes** (`/`, `/browse`, `/movie/<id>`, `/tv/<id>`, `/anime/<id>`, `/person/<id>`, `/profile`) — render Jinja2 templates
-- Movie, TV and anime pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt` and `/sitemap.xml` use `SITE_URL` (optional env var).
+- **Page routes** (`/`, `/browse`, `/movie/<id>`, `/tv/<id>`, `/person/<id>`, `/profile`) — render Jinja2 templates
+- Movie and TV pages are server-rendered with meta tags and JSON-LD (`templates/_seo.html`); `/robots.txt` and `/sitemap.xml` use `SITE_URL` (optional env var).
 - **API routes** (`/api/*`) — return JSON, consumed by frontend JS
 
 Key API groups:
-- `/api/movies`, `/api/tv_shows`, `/api/anime` — paginated content lists with category/genre/search params
+- `/api/movies`, `/api/tv_shows` — paginated content lists with category/genre/search params
 - `/api/providers`, `/api/regions` — streaming platforms per country (JustWatch data, credit required). `/api/movies` and `/api/tv_shows` take `provider`, `region` and `pay=free|paid`; UI in `static/js/providers.js`
 - `/api/movie/<id>`, `/api/tv/<id>` — details, trailers, credits, watch providers, reviews
 - `/api/person/<id>` — cast/crew details and filmography
@@ -62,7 +62,7 @@ Content-based filtering:
 
 ### Frontend (`static/js/`)
 
-- **script.js** — Main browse page: infinite scroll, tab switching (Movies/TV/Anime/ForYou), genre sidebar, category buttons, search. Manages `state` object with page/category/contentType/query.
+- **script.js** — Main browse page: infinite scroll, tab switching (Movies/TV/ForYou), genre sidebar, category buttons, search. Manages `state` object with page/category/contentType/query.
 - **auth.js** — Supabase auth functions (signUp, signIn, signOut, passwordReset)
 - **auth-modal.js** — Sign in/up modal UI, form validation, password strength meter
 - **home.js** — Landing page carousels and hero section
@@ -78,7 +78,7 @@ Three tables with Row-Level Security (`auth.uid() = user_id`):
 
 ### Templates (`templates/`)
 
-Jinja2. Each content type has its own detail template (`movie_detail.html`, `tv_detail.html`, `anime_detail.html`). Browse/discover uses `index.html`. Auth modals are included via partials.
+Jinja2. Each content type has its own detail template (`movie_detail.html`, `tv_detail.html`). Browse/discover uses `index.html`. Auth modals are included via partials.
 
 ### Styling (`static/css/style.css`)
 

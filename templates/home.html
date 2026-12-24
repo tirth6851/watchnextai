@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WatchNextAI: find what to watch next</title>
-  <meta name="description" content="Find what to watch next on WatchNextAI: movies, TV shows and anime picked for you." />
+  <meta name="description" content="Find what to watch next on WatchNextAI: movies and TV shows picked for you." />
   <meta name="google-site-verification" content="li5dj8UZ6sSWiSLRleyy38yXanuR-g-tKf2EzM39Law" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/programme.css') }}" />
@@ -23,7 +23,6 @@
       <a class="nav-link active" href="/">Home</a>
       <a class="nav-link" href="/browse?type=movies">Movies</a>
       <a class="nav-link" href="/browse?type=tv">TV Shows</a>
-      <a class="nav-link" href="/browse?type=anime">Anime</a>
       <a class="nav-link" id="forYouNavLink" href="/browse?type=foryou" style="display:none;">For You</a>
     </div>
 
@@ -43,7 +42,7 @@
         <h1>What are you watching tonight?</h1>
         <p class="lede">Look up any film or series, or start with what people are watching this week.</p>
         <div class="hero-search">
-          <input id="heroSearchInput" type="search" placeholder="Search by title" autocomplete="off" aria-label="Search films, series and anime" />
+          <input id="heroSearchInput" type="search" placeholder="Search by title" autocomplete="off" aria-label="Search films and series" />
           <button id="heroSearchBtn" type="button">Search</button>
         </div>
       </div>
@@ -64,11 +63,6 @@
     <section class="wrap row-section" id="tv">
       <div class="row-head"><h2>Series this week</h2><a href="/browse?type=tv&category=trending">All series</a></div>
       <ul class="shelf" id="trendingTvRow"><li class="row-note">Loading…</li></ul>
-    </section>
-
-    <section class="wrap row-section" id="anime">
-      <div class="row-head"><h2>Anime</h2><a href="/browse?type=anime">All anime</a></div>
-      <ul class="shelf" id="topAnimeRow"><li class="row-note">Loading…</li></ul>
     </section>
 
     <footer class="footer">

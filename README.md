@@ -1,16 +1,16 @@
 # WatchNextAI 🎬
 
-> A movie, TV show, and anime discovery web app powered by Flask and the TMDB API, with recommendations scored from your watch history, an AI chat about each title, user authentication, and a personal watchlist.
+> A movie and TV show discovery web app powered by Flask and the TMDB API, with recommendations scored from your watch history, an AI chat about each title, user authentication, and a personal watchlist.
 
 ---
 
 ## 🌟 Features
 
-- **Movies, TV Shows & Anime** — Browse all three content types with dedicated detail pages
+- **Movies & TV Shows** — Browse both with dedicated detail pages
 - **Categories** — Discover, Trending, Popular, Top Rated, Upcoming, Now Playing, On Air, Airing Today
-- **Recommendations** — A fixed scoring formula over TMDB's "recommended" and "similar" lists, weighted by your watch history, ratings and genres (no machine learning). Anime suggestions come from MyAnimeList via Jikan
-- **AI Chat** — Ask about a movie, show or anime on its page, answered by a language model through the Groq API
-- **Search** — Movies and TV from TMDB, anime from Jikan
+- **Recommendations** — A fixed scoring formula over TMDB's "recommended" and "similar" lists, weighted by your watch history, ratings and genres (no machine learning).
+- **AI Chat** — Ask about a movie or show on its page, answered by a language model through the Groq API
+- **Search** — Movies and TV from TMDB
 - **User Auth** — Sign up / sign in / sign out via Supabase (email + password)
 - **Watchlist** — Save titles to your personal watchlist (requires sign in)
 - **Comments** — Signed-in users can comment on movies and TV shows
@@ -29,7 +29,6 @@
 | Frontend | HTML, CSS, Vanilla JavaScript, Jinja2 |
 | Auth & DB | Supabase (PostgreSQL) |
 | Movie & TV Data | TMDB API |
-| Anime Data | Jikan API (unofficial MyAnimeList) |
 | AI Chat | Groq API |
 | Deployment | Vercel |
 
@@ -131,7 +130,6 @@ watchnextai/
 │   ├── index.html         # Browse page
 │   ├── movie_detail.html  # Movie detail page
 │   ├── tv_detail.html     # TV show detail page
-│   ├── anime_detail.html  # Anime detail page
 │   ├── person_detail.html # Cast member page
 │   ├── onboarding.html    # First-run title picker
 │   ├── profile.html       # User profile page

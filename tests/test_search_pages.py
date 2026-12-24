@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import requests
 
 from backend import app as app_module
-from backend.app import SITE_URL, app, limiter, reset_jikan_state, reset_sitemap_cache
+from backend.app import SITE_URL, app, limiter, reset_sitemap_cache
 
 ATTACK = '</script><script>alert("x")</script>'
 
@@ -21,10 +21,7 @@ def reply(body, status=200):
 
 
 def fake_get(url, **kwargs):
-    """Answers like TMDB and Jikan."""
-    if "jikan" in url:
-        item = {"mal_id": 7, "title": ATTACK, "synopsis": ATTACK, "type": "TV"}
-        return reply({"data": [item] if url.endswith("/top/anime") else item})
+    """Answers like TMDB."""
     item = {"id": 5, "title": ATTACK, "name": ATTACK, "overview": ATTACK,
             "release_date": "2020-05-01", "first_air_date": "2019-01-01", "poster_path": "/p.jpg"}
     return reply({"results": [item]} if re.search(r"(popular|top_rated|week)$", url) else item)
@@ -33,9 +30,7 @@ def fake_get(url, **kwargs):
 class SearchPageTests(unittest.TestCase):
     def setUp(self):
         limiter.reset()
-        reset_jikan_state()
         reset_sitemap_cache()
-        self.addCleanup(reset_jikan_state)
         self.addCleanup(reset_sitemap_cache)
         key = patch.object(app_module, "TMDB_API_KEY", "tmdb-test")
         key.start()
@@ -43,8 +38,7 @@ class SearchPageTests(unittest.TestCase):
         self.client = app.test_client()
 
     def test_detail_pages_are_rendered_and_escaped(self):
-        cases = (("/movie/5", "Movie", "movieContent"), ("/tv/5", "TVSeries", "showContent"),
-                 ("/anime/7", "TVSeries", "animeContent"))
+        cases = (("/movie/5", "Movie", "movieContent"), ("/tv/5", "TVSeries", "showContent"))
         for path, schema_type, container in cases:
             with self.subTest(path=path), patch("requests.get", side_effect=fake_get) as get:
                 response = self.client.get(path, headers={"Host": "evil.example"})
@@ -69,10 +63,9 @@ class SearchPageTests(unittest.TestCase):
         cases = ((404, {"return_value": reply({}, 404)}),
                  (503, {"side_effect": requests.exceptions.ConnectTimeout()}),
                  (503, {"return_value": reply({}, 500)}))
-        for path in ("/movie/5", "/tv/5", "/anime/7"):
+        for path in ("/movie/5", "/tv/5"):
             for status, provider in cases:
                 with self.subTest(path=path, status=status), patch("requests.get", **provider):
-                    reset_jikan_state()
                     response = self.client.get(path)
                     html = response.get_data(as_text=True)
                     self.assertEqual(response.status_code, status)
@@ -97,7 +90,7 @@ class SearchPageTests(unittest.TestCase):
             self.assertEqual(self.locations(), urls)
             self.assertEqual(get.call_count, calls)
         self.assertEqual(urls, [SITE_URL + p for p in
-                                ("/", "/browse", "/privacy", "/terms", "/movie/5", "/tv/5", "/anime/7")])
+                                ("/", "/browse", "/privacy", "/terms", "/movie/5", "/tv/5")])
 
     def test_sitemap_survives_outages_and_keeps_the_last_full_copy(self):
         down = requests.exceptions.ConnectionError("down")
@@ -106,14 +99,11 @@ class SearchPageTests(unittest.TestCase):
         with patch.object(app_module, "SITEMAP_RETRY_SECONDS", 0), \
                 patch.object(app_module, "SITEMAP_CACHE_SECONDS", 0):
             reset_sitemap_cache()
-            reset_jikan_state()
             with patch("requests.get", side_effect=down):
                 self.assertEqual(len(self.locations()), 4)
-            reset_jikan_state()
             with patch("requests.get", side_effect=fake_get):
                 full = self.locations()
-            self.assertEqual(len(full), 7)
-            reset_jikan_state()
+            self.assertEqual(len(full), 6)
             with patch("requests.get", side_effect=down):
                 self.assertEqual(self.locations(), full)
 

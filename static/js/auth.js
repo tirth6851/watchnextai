@@ -284,7 +284,8 @@ async function getWatchlist() {
     const { data, error } = await supabase
         .from('watchlist')
         .select('*')
-        .eq('user_id', session.user.id);
+        .eq('user_id', session.user.id)
+        .neq('media_type', 'anime'); // anime was removed; old rows are kept but not shown
     
     if (error) {
         console.error('Get watchlist error:', error);
@@ -355,6 +356,7 @@ async function getWatched() {
         .from('watched')
         .select('*')
         .eq('user_id', session.user.id)
+        .neq('media_type', 'anime') // anime was removed; old rows are kept but not shown
         .order('created_at', { ascending: false });
 
     if (error) {
@@ -415,7 +417,8 @@ async function getWatching() {
     const { data, error } = await supabase
         .from('watching')
         .select('*')
-        .eq('user_id', session.user.id);
+        .eq('user_id', session.user.id)
+        .neq('media_type', 'anime'); // anime was removed; old rows are kept but not shown
 
     if (error) {
         console.error('Get watching error:', error);

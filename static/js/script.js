@@ -36,14 +36,6 @@ function genreTagsHtml(genreIds, mediaType) {
   return tags ? `<div class="card-genres">${tags}</div>` : "";
 }
 
-function animeGenreTagsHtml(genres) {
-  if (!genres || !genres.length) return "";
-  const tags = genres.slice(0, 3)
-    .map((g) => `<span class="card-genre-tag">${escapeHtml(g.name)}</span>`)
-    .join("");
-  return tags ? `<div class="card-genres">${tags}</div>` : "";
-}
-
 function handleGenreTagClick(e) {
   e.stopPropagation();
   e.preventDefault();
@@ -185,7 +177,7 @@ function updateNavForContentType() {
     } else if (type === "tv") {
       btn.style.display = tvNavCategories.includes(cat) ? "" : "none";
     } else {
-      // anime / foryou — hide all category nav
+      // foryou — hide all category nav
       btn.style.display = "none";
     }
   });
@@ -195,7 +187,7 @@ function updateHeader() {
   if (!pageTitle || !pageHint) return;
   if (state.isGlobalSearch && state.currentQuery) {
     pageTitle.textContent = `Results for "${state.currentQuery}"`;
-    pageHint.textContent = "Searching across movies, TV shows and anime.";
+    pageHint.textContent = "Searching across movies and TV shows.";
     return;
   }
   if (state.currentQuery) {
@@ -210,9 +202,6 @@ function updateHeader() {
   } else if (state.currentContentType === "tv") {
     pageTitle.textContent = tvTitles[state.currentCategory] || "TV Shows";
     pageHint.textContent = tvHints[state.currentCategory] || "Browse TV shows.";
-  } else {
-    pageTitle.textContent = "Anime";
-    pageHint.textContent = "Top anime from MyAnimeList.";
   }
 }
 
@@ -315,41 +304,10 @@ function renderTvCard(show) {
   return card;
 }
 
-function renderAnimeCard(anime) {
-  const card = document.createElement("article");
-  card.className = "card movie-card";
-  card.dataset.title = (anime.title || "").toLowerCase();
-
-  const imageUrl = anime.images?.jpg?.image_url || POSTER_PLACEHOLDER;
-  const rating = anime.score ? anime.score.toFixed(1) : "N/A";
-  const year = anime.aired?.from ? anime.aired.from.slice(0, 4) : "TBA";
-  const badge = state.isGlobalSearch ? `<span class="card-type-badge card-type-badge--anime">Anime</span>` : "";
-  const genres = animeGenreTagsHtml(anime.genres);
-
-  card.innerHTML = `
-    <div class="card-glare"></div>
-    ${badge}
-    <a class="card-link" href="/anime/${anime.mal_id}">
-      <img class="poster" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(anime.title || "Anime")}" loading="lazy" />
-    </a>
-    <div class="card-meta">
-      <h3 class="card-title">${escapeHtml(anime.title || "Untitled")}</h3>
-      <div class="card-sub">
-        <span class="rating">Rated ${rating}</span>
-        <span class="release">${year}</span>
-      </div>
-      ${genres}
-    </div>
-  `;
-  addTiltEffect(card);
-  return card;
-}
-
 function renderMixedCard(item) {
   const type = item.media_type;
   if (type === "movie") return renderMovieCard(item);
   if (type === "tv") return renderTvCard(item);
-  if (type === "anime") return renderAnimeCard(item);
   return null;
 }
 
@@ -388,23 +346,6 @@ async function fetchTvShows(page, signal) {
 async function fetchGlobalSearch(page, signal) {
   const params = new URLSearchParams({ query: state.currentQuery, page: String(page) });
   const response = await fetch(`/api/search?${params.toString()}`, { signal });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.error || `HTTP ${response.status}`);
-  }
-  return response.json();
-}
-
-async function fetchAnime(page, signal) {
-  const params = new URLSearchParams({ page: String(page) });
-  if (state.currentQuery) {
-    params.set("category", "search");
-    params.set("query", state.currentQuery);
-  } else {
-    params.set("category", "top");
-  }
-
-  const response = await fetch(`/api/anime?${params.toString()}`, { signal });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     throw new Error(payload.error || `HTTP ${response.status}`);
@@ -481,18 +422,6 @@ async function loadContent({ page, replace = false } = {}) {
         items.forEach((s) => container.appendChild(renderTvCard(s)));
         if (loading) loading.style.display = "none";
       }
-    } else {
-      const data = await fetchAnime(page, signal);
-      if (isStale()) return;
-      items = data.anime || [];
-      if (replace) container.innerHTML = "";
-      if (!items.length) {
-        state.hasMore = false;
-        if (loading) loading.textContent = "No more anime to load.";
-      } else {
-        items.forEach((a) => container.appendChild(renderAnimeCard(a)));
-        if (loading) loading.style.display = "none";
-      }
     }
 
     state.page = page;
@@ -506,9 +435,7 @@ async function loadContent({ page, replace = false } = {}) {
     // Do not leave the previous tab's cards under the new heading.
     if (replace) container.innerHTML = "";
     if (loading) {
-      loading.textContent = state.currentContentType === "anime" && !state.isGlobalSearch && error.message
-        ? error.message
-        : "Could not load content. Please try again.";
+      loading.textContent = "Could not load content. Please try again.";
       loading.style.display = "block";
     }
   } finally {
@@ -595,7 +522,7 @@ async function loadGenreBar(type) {
   syncProviderBar();
   const bar = document.getElementById("genreBar");
   if (!bar) return;
-  if (type === "anime" || type === "foryou") {
+  if (type === "foryou") {
     bar.style.display = "none";
     bar.innerHTML = "";
     return;
@@ -663,7 +590,6 @@ function _fyPosterUrl(item) {
 
 function _fyDetailUrl(item) {
   if (item.media_type === "tv")    return `/tv/${item.media_id}`;
-  if (item.media_type === "anime") return `/anime/${item.media_id}`;
   return `/movie/${item.media_id}`;
 }
 
@@ -671,7 +597,7 @@ function makeFyCard(item) {
   const a = document.createElement("a");
   a.className = "foryou-card";
   a.href = _fyDetailUrl(item);
-  const typeLabel = item.media_type === "tv" ? "TV" : item.media_type === "anime" ? "Anime" : "Movie";
+  const typeLabel = item.media_type === "tv" ? "TV" : "Movie";
   a.innerHTML = `
     <img src="${escapeHtml(_fyPosterUrl(item))}" alt="${escapeHtml(item.title)}" loading="lazy" />
     <div class="foryou-card-info">
@@ -686,11 +612,9 @@ function makeFyCard(item) {
 function makeRecCard(r, mediaType) {
   const a = document.createElement("a");
   a.className = "more-like-card";
-  a.href = mediaType === "anime" ? `/anime/${r.mal_id}` : `/${mediaType}/${r.id}`;
+  a.href = `/${mediaType}/${r.id}`;
   const title = r.title || r.name || "Untitled";
-  const poster = mediaType === "anime"
-    ? (r.images?.jpg?.image_url || POSTER_PLACEHOLDER)
-    : (r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : POSTER_PLACEHOLDER);
+  const poster = r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : POSTER_PLACEHOLDER;
   a.innerHTML = `<img src="${escapeHtml(poster)}" alt="${escapeHtml(title)}" loading="lazy"><div class="more-like-card-title">${escapeHtml(title)}</div>`;
   return a;
 }
@@ -773,12 +697,11 @@ async function loadSuggestions() {
 
   // ---- Recommendation rows from watch history ----
   // getWatched() returns the newest first. Each row holds titles similar to that one item.
-  const recentNonAnime = watchedItems.filter((i) => i.media_type !== "anime").slice(0, 4);
-  const recentAnime    = watchedItems.filter((i) => i.media_type === "anime").slice(0, 2);
+  const recent = watchedItems.slice(0, 4);
   const watchedKeys    = new Set(watchedItems.map((i) => `${i.media_type}:${i.media_id}`));
   const unwatched      = (type, id) => !watchedKeys.has(`${type}:${id}`);
 
-  for (const item of recentNonAnime) {
+  for (const item of recent) {
     try {
       const res = await fetch(`/api/recommendations?media_type=${item.media_type}&media_id=${item.media_id}`);
       if (!res.ok) continue;
@@ -793,26 +716,11 @@ async function loadSuggestions() {
     } catch {}
   }
 
-  for (const item of recentAnime) {
-    try {
-      const res = await fetch(`/api/anime/${item.media_id}/recommendations`);
-      if (!res.ok) continue;
-      const results = ((await res.json()).results || []).filter((r) => unwatched("anime", r.mal_id));
-      if (!results.length) continue;
-      const sec = makeFySection(`Because you watched <em>${escapeHtml(item.title || "this anime")}</em>`);
-      const row = document.createElement("div");
-      row.className = "more-like-grid";
-      results.forEach((r) => row.appendChild(makeRecCard(r, "anime")));
-      sec.appendChild(row);
-      page.appendChild(sec);
-    } catch {}
-  }
-
   // Empty state if nothing
   if (!watchlistItems.length && !watchedItems.length) {
     const empty = document.createElement("div");
     empty.className = "foryou-empty";
-    empty.innerHTML = `<div class="foryou-empty-icon"></div><h3>Nothing here yet</h3><p>Add movies, shows, or anime to your watchlist and start watching to get personalised picks.</p><a href="/browse" class="pill-btn" style="background:var(--accent);color:white;border-color:var(--accent);">Start Exploring</a>`;
+    empty.innerHTML = `<div class="foryou-empty-icon"></div><h3>Nothing here yet</h3><p>Add movies or shows to your watchlist and start watching to get personalised picks.</p><a href="/browse" class="pill-btn" style="background:var(--accent);color:white;border-color:var(--accent);">Start Exploring</a>`;
     page.appendChild(empty);
   } else if (!watchedItems.length && watchlistItems.length) {
     const hint = document.createElement("div");
@@ -1008,7 +916,7 @@ loadTheme();
   const typeParam = params.get("type");
   const catParam = params.get("category");
 
-  if (typeParam && ["movies", "tv", "anime", "foryou"].includes(typeParam)) {
+  if (typeParam && ["movies", "tv", "foryou"].includes(typeParam)) {
     state.currentContentType = typeParam;
     document.querySelectorAll(".content-type-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.type === typeParam);

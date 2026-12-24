@@ -1,14 +1,14 @@
 // The onboarding feed: what comes next depends on what you picked and skipped.
-// Items carry _cat: 'movies', 'tv' or 'anime'.
+// Items carry _cat: 'movies' or 'tv'.
 
 const FEED_WEIGHTS = { watchlist: 2, watching: 2, watched: 1, skip: -1 };
 const FEED_VISIBLE = 3;  // cards on screen, which must not change under the finger
 const FEED_EXPLORE = 5;  // every 5th card is outside your taste, so it can keep learning
 
 function feedKey(cat, id) { return `${cat === 'movies' ? 'movie' : cat}:${id}`; }
-function itemKey(item) { return feedKey(item._cat, item.mal_id || item.id); }
+function itemKey(item) { return feedKey(item._cat, item.id); }
 function genresOf(item) {
-    const ids = item.genre_ids || (item.genres || []).map((g) => g.mal_id);
+    const ids = item.genre_ids || [];
     return ids.map((id) => `${item._cat}:${id}`);
 }
 

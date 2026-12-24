@@ -623,7 +623,7 @@ a {
 }
 
 /* ─── Home navbar (<= 1100px) ────────────────────────
-   Brand + controls on row 1, scrollable Home/Movies/TV/Anime links on row 2.
+   Brand + controls on row 1, scrollable Home/Movies/TV links on row 2.
    A single flex row squeezed the brand text into a sliver and clipped the links. */
 @media (max-width: 1100px) {
   .navbar--home {
@@ -1137,7 +1137,6 @@ a {
 }
 .type-badge.movie  { background: rgba(179,38,30,.25); color: #FF8F85; }
 .type-badge.tv     { background: rgba(16,185,129,.2);  color: #34d399; }
-.type-badge.anime  { background: rgba(239,68,68,.2);   color: #f87171; }
 
 .remove-btn {
     margin-top: .45rem;
@@ -1440,10 +1439,6 @@ html[data-theme="light"] .dynamic-bg {
   color: #fff;
 }
 
-.home-card__badge--anime {
-  background: rgba(239, 68, 68, 0.82);
-  color: #fff;
-}
 
 /* Type badge on browse cards (global search results) */
 .card-type-badge {
@@ -1469,10 +1464,6 @@ html[data-theme="light"] .dynamic-bg {
   color: #fff;
 }
 
-.card-type-badge--anime {
-  background: rgba(239, 68, 68, 0.82);
-  color: #fff;
-}
 
 /* ===== Cast Section ===== */
 .cast-section { margin-top: 2rem; }
@@ -1557,7 +1548,6 @@ html[data-theme="light"] .dynamic-bg {
 }
 .sdb--movie  { background: rgba(179,38,30,.18); color: #FF8F85; }
 .sdb--tv     { background: rgba(16,185,129,.18);  color: #6ee7b7; }
-.sdb--anime  { background: rgba(239,68,68,.18);   color: #fca5a5; }
 
 /* ===== Genre tags on browse cards ===== */
 .card-genres { display: flex; flex-wrap: wrap; gap: .3rem; padding: .35rem .5rem .1rem; }
@@ -1606,7 +1596,6 @@ html[data-theme="light"] .dynamic-bg {
 }
 .foryou-type-badge.movie  { background: rgba(179,38,30,.2); color: #FF8F85; }
 .foryou-type-badge.tv     { background: rgba(16,185,129,.2);  color: #6ee7b7; }
-.foryou-type-badge.anime  { background: rgba(239,68,68,.2);   color: #fca5a5; }
 .foryou-empty { text-align: center; padding: 4rem 1rem; color: var(--fg-muted); }
 .foryou-empty-icon { font-size: 3rem; margin-bottom: 1rem; }
 .foryou-empty h3 { margin: 0 0 .5rem; font-size: 1.15rem; color: var(--fg); }
@@ -1680,7 +1669,7 @@ html[data-theme="light"] .dynamic-bg {
 .show-more-btn:hover { opacity: .85; }
 
 /* ─── Home nav fit and small text-link tap targets ───────────────────
-   The four home links (Home, Movies, TV Shows, Anime) needed ~373px, so "Anime" sat
+   The four home links needed ~373px, so the last one sat
    behind a scroll strip on phones. Tighten them so all four fit at 320px and up.
    "See all" and footer links were 18-19px tall; give them a 44px hit area. */
 @media (max-width: 900px) {
@@ -1727,7 +1716,6 @@ html[data-theme="light"] .dynamic-bg {
 /* Light theme: the pastel dropdown badge text was 2.3:1 on the light list; darken to >= 4.5:1. */
 html[data-theme="light"] .sdb--movie { color: #B3261E; }
 html[data-theme="light"] .sdb--tv    { color: #047857; }
-html[data-theme="light"] .sdb--anime { color: #b91c1c; }
 
 /* ─── Accent as text colour ──────────────────────────────────────────
    --accent (#B3261E dark, #FF8F85 light) is a fill colour: as small text it measured

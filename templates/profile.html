@@ -77,7 +77,7 @@
             <section id="watchlistSection">
                 <div class="grid" id="watchlistGrid"></div>
                 <p id="watchlistEmpty" style="display:none; text-align:center; color:var(--fg-muted); padding:2rem;">
-                    Your watchlist is empty. Start adding movies, shows, and anime!
+                    Your watchlist is empty. Start adding movies and shows!
                 </p>
             </section>
 
@@ -85,7 +85,7 @@
             <section id="watchingSection" style="display:none;">
                 <div class="grid" id="watchingGrid"></div>
                 <p id="watchingEmpty" style="display:none; text-align:center; color:var(--fg-muted); padding:2rem;">
-                    Nothing in progress yet. Hit "Watching" on any TV show or anime!
+                    Nothing in progress yet. Hit "Watching" on any TV show!
                 </p>
             </section>
 
@@ -196,13 +196,11 @@
         function _detailUrl(item) {
             const t = item.media_type;
             if (t === 'tv')    return `/tv/${item.media_id}`;
-            if (t === 'anime') return `/anime/${item.media_id}`;
             return `/movie/${item.media_id}`;
         }
 
         function _typeBadge(mediaType) {
             if (mediaType === 'tv')    return '<span class="type-badge tv">TV</span>';
-            if (mediaType === 'anime') return '<span class="type-badge anime">Anime</span>';
             return '<span class="type-badge movie">Movie</span>';
         }
 
@@ -228,9 +226,7 @@
             const card = document.createElement('article');
             card.className = 'card profile-card';
             card.dataset.mediaId = item.media_id;
-            const progressLabel = item.media_type === 'anime'
-                ? `Ep ${item.current_episode}`
-                : `S${item.current_season}E${item.current_episode}`;
+            const progressLabel = `S${item.current_season}E${item.current_episode}`;
             const ratingHtml = item.rating
                 ? `<div style="font-size:.82rem;color:#f59e0b;">${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</div>`
                 : '';
