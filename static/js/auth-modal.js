@@ -16,7 +16,6 @@ let _authMode       = 'signin';
 let _otpEmail       = '';   // email used in OTP / forgot flows
 let _otpType        = '';   // 'signup' | 'recovery'
 let _mfaFactorId    = '';
-let _mfaChallengeId = '';
 let _mfaThen        = '';   // 'set-password' when the code is part of a password reset
 let _mfaPrompt      = null; // the challenge being requested, so it is only asked for once
 
@@ -29,15 +28,13 @@ function promptMfa(then) {
   _mfaPrompt ??= (async () => {
     const factors = await mfaListFactors();
     const factor = factors.totp?.[0];
-    const challenge = factor ? await mfaChallenge(factor.id) : factors;
-    if (factor && challenge.success) {
+    if (factor) {
       _mfaFactorId = factor.id;
-      _mfaChallengeId = challenge.challengeId;
       openAuthModal('mfa');
     } else {
       openAuthModal('signin');
       const errEl = document.getElementById('authError');
-      if (errEl) errEl.textContent = challenge.error || 'Could not start the 2FA check. Please sign in again.';
+      if (errEl) errEl.textContent = factors.error || 'Could not start the 2FA check. Please sign in again.';
     }
   })().finally(() => { _mfaPrompt = null; });
   return _mfaPrompt;
@@ -56,6 +53,7 @@ function closeAuthModal() {
   const modal = document.getElementById('authModal');
   if (!modal) return;
   modal.classList.remove('open');
+  _mfaThen = '';
   const err = document.getElementById('authError');
   if (err) err.textContent = '';
 }
@@ -530,7 +528,8 @@ async function _handleMfa() {
   if (code.length < 6) { if (errEl) errEl.textContent = 'Please enter your 6-digit authenticator code.'; return; }
   _setLoading(true);
   try {
-    const result = await mfaVerify(_mfaFactorId, _mfaChallengeId, code);
+    const challenge = await mfaChallenge(_mfaFactorId);
+    const result = challenge.success ? await mfaVerify(_mfaFactorId, challenge.challengeId, code) : challenge;
     if (!result.success) { if (errEl) errEl.textContent = result.error || 'Invalid code. Try again.'; return; }
     if (_mfaThen === 'set-password') { _mfaThen = ''; _applyAuthMode('set-password'); return; }
     closeAuthModal();
