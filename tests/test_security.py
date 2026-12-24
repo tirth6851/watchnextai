@@ -55,6 +55,26 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r"'(\w+)'", words)), _PROFANITY)
         self.assertIn(f"~ '{_STAFF_NAME.pattern}'", sql)
 
+    def test_account_deletion_needs_sign_in_and_confirmation(self):
+        self.assertEqual(self.client.delete("/api/account").status_code, 401)
+        user = ({"id": "u1"}, "token")
+        with patch("backend.app.current_user", return_value=user), \
+                patch("backend.app.requests.delete") as delete:
+            self.assertEqual(self.client.delete("/api/account", json={"confirm": "yes"}).status_code, 400)
+        delete.assert_not_called()
+
+    def test_account_deletion_only_removes_the_signed_in_account(self):
+        for second_step, status, calls in ((False, 403, 0), (True, 200, 1)):
+            limiter.reset()
+            with patch.dict("os.environ", {"SUPABASE_SERVICE_ROLE_KEY": "test"}), \
+                    patch("backend.app.current_user", return_value=({"id": "u1"}, "token")), \
+                    patch("backend.app.requests.post") as post, \
+                    patch("backend.app.requests.delete") as delete:
+                post.return_value.json.return_value = second_step
+                response = self.client.delete("/api/account", json={"confirm": "DELETE", "id": "other"})
+            self.assertEqual((response.status_code, delete.call_count), (status, calls))
+        self.assertTrue(delete.call_args.args[0].endswith("/auth/v1/admin/users/u1"))
+
 
 if __name__ == "__main__":
     unittest.main()

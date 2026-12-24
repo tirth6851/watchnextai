@@ -533,6 +533,37 @@ def current_user() -> tuple[dict, str]:
     return user, token
 
 
+@app.route("/api/account", methods=["DELETE"])
+@limiter.limit("5 per hour")
+def delete_account():
+    """Delete the signed-in user's own account. Every table cascades from auth.users."""
+    try:
+        user, token = current_user()
+    except AuthError as exc:
+        return jsonify({"error": str(exc)}), exc.status
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or data.get("confirm") != "DELETE":
+        return jsonify({"error": "Type DELETE to confirm."}), 400
+    service_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    if not service_key:
+        return jsonify({"error": "Account deletion is unavailable right now. Please contact us."}), 503
+    try:
+        # A password alone must not delete an account that asks for an email code too.
+        check = requests.post(f"{SUPABASE_URL}/rest/v1/rpc/mfa_satisfied", json={},
+                              headers={"apikey": SUPABASE_ANON, "Authorization": f"Bearer {token}"},
+                              timeout=SUPABASE_TIMEOUT)
+        check.raise_for_status()
+        if check.json() is not True:
+            return jsonify({"error": "Sign in again with your email code, then retry."}), 403
+        requests.delete(f"{SUPABASE_URL}/auth/v1/admin/users/{user['id']}",
+                        headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+                        timeout=SUPABASE_TIMEOUT).raise_for_status()
+    except (requests.exceptions.RequestException, ValueError) as exc:
+        app.logger.error("Account deletion failed: %s", type(exc).__name__)
+        return jsonify({"error": "Could not delete your account. Please try again."}), 502
+    return jsonify({"deleted": True})
+
+
 @app.route("/api/recommendations")
 @limiter.limit("60 per hour")
 def get_recommendations():
