@@ -77,6 +77,7 @@ def guard_tmdb_key():
 def add_security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     return response
@@ -300,7 +301,7 @@ def get_regions():
 @app.route("/api/movies")
 def get_movies():
     category = request.args.get("category", "popular")
-    page = request.args.get("page", 1, type=int)
+    page = max(1, min(request.args.get("page", 1, type=int) or 1, 500))  # TMDB stops at 500
     filtered = _discover_filtered("movie", category, page)
     if filtered:
         data, err = filtered
@@ -399,7 +400,7 @@ def tv_detail(tv_id):
 @app.route("/api/tv_shows")
 def get_tv_shows():
     category = request.args.get("category", "popular")
-    page = request.args.get("page", 1, type=int)
+    page = max(1, min(request.args.get("page", 1, type=int) or 1, 500))  # TMDB stops at 500
     filtered = _discover_filtered("tv", category, page)
     if filtered:
         data, err = filtered

@@ -91,3 +91,22 @@ CREATE POLICY "comments_select" ON comments FOR SELECT USING (true);
 CREATE POLICY "comments_insert" ON comments FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
 CREATE POLICY "comments_delete" ON comments FOR DELETE TO authenticated USING (auth.uid() = user_id);
 -- No UPDATE policy: comments cannot be edited.
+
+-- The app limits comments, but a signed-in user can write to the table directly.
+ALTER TABLE comments DROP CONSTRAINT IF EXISTS comments_username_length;
+ALTER TABLE comments ADD CONSTRAINT comments_username_length
+  CHECK (username IS NULL OR char_length(username) <= 40) NOT VALID;
+
+CREATE OR REPLACE FUNCTION public.guard_comment() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  NEW.created_at := now();
+  IF (SELECT count(*) FROM public.comments
+      WHERE user_id = NEW.user_id AND created_at > now() - interval '15 minutes') >= 10 THEN
+    RAISE EXCEPTION 'Too many comments. Please wait a few minutes.';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS comments_guard ON comments;
+CREATE TRIGGER comments_guard BEFORE INSERT ON comments
+  FOR EACH ROW EXECUTE FUNCTION public.guard_comment();
