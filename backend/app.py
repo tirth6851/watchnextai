@@ -217,7 +217,11 @@ def _front_meta(path):
 
 @app.route("/")
 def home():
-    return render_template("home.html", page=_front_meta("/"))
+    page = _front_meta("/")
+    # Google reads the site name from a top-level WebSite entry on the home page.
+    page["jsonld"] = {"@context": "https://schema.org", "@type": "WebSite", "name": "WatchNextAI",
+                      "description": page["description"], "url": page["url"]}
+    return render_template("home.html", page=page)
 
 
 @app.route("/browse")

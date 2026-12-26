@@ -29,6 +29,12 @@ class AboutPageTests(unittest.TestCase):
         self.assertIn("img/icon.svg", page)
         self.assertEqual(page.count('property="og:title"'), 1)
 
+    def test_home_page_names_the_site_for_google(self):
+        page = self.text("/")
+        data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S).group(1))
+        self.assertEqual((data["@type"], data["name"]), ("WebSite", "WatchNextAI"))
+        self.assertTrue(data["url"].endswith("/"))
+
     def test_jsonld_matches_the_visible_answers(self):
         page = self.text("/about")
         blocks = re.findall(r'ld\+json">(.*?)</script>', page, re.S)
